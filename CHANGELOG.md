@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0
+
+- The Berserker has a super move. When a friend of his dies or he loses a third of his health, there is a 50% chance that he screams, waits a second and flies at you head first at 22 m/s, from anywhere in the level. 80 damage. Kill him or daze him before he arrives.
+
 ## 1.0.4
 
 - The Berserker no longer tips over flat in the air when he charges.
