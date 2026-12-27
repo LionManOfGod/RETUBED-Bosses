@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2
+
+- The Berserker wears body armor. It stops pistol rounds, but not rifles.
+- Nothing dazes the Berserker or knocks him out for more than 2 seconds.
+- A Berserker who misses you and runs into a wall is dazed for 2 seconds.
+
 ## 1.0.1
 
 - The Berserker charges at 10 m/s instead of 7.5.

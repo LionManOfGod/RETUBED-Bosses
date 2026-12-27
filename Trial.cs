@@ -50,6 +50,7 @@ namespace RetubedBosses
                 for (int i = 0; i < 24; i++)
                     if (NavMesh.SamplePosition(brute + Quaternion.Euler(0, i * 15, 0) * Vector3.forward * (8 - i / 4f), out var floor, 1.5f, NavMesh.AllAreas))
                     { one.Teleport(floor.position + Vector3.up * .05f, Vector3.ProjectOnPlane(brute - floor.position, Vector3.up)); break; }
+                foreach (var other in RunSquads.Bots.SelectMany(b => b.Members)) if (other.Body && other.Alive && other != Brute) other.Body.body.Die(default);
                 health = one.CurrentHealth;
                 step = 2;
                 at = Time.unscaledTime + 1;
@@ -60,9 +61,43 @@ namespace RetubedBosses
                 if (one.CurrentHealth >= health || slowest < 5) return;
                 Debug.Log($"[BossTrial] PASS hurt from {health} to {one.CurrentHealth}, thrown at {slowest:F1} m/s, {BotVoice.Said} lines said");
                 step = 3;
+                Picture();
+                Brute.Body.body.Concuss(8);
+                dazed = Time.timeSinceLevelLoad;
+                at = Time.unscaledTime + .1f;
+            }
+            else if (step == 3)
+            {
+                if (Brute.Body.body.Concussed) return;
+                Debug.Log($"[BossTrial] {(Time.timeSinceLevelLoad - dazed is > 1.8f and < 2.4f ? "PASS" : "FAIL")} an 8 second daze took {Time.timeSinceLevelLoad - dazed:F1} s. punches={Brute.Fury.Punches} state={Brute.Fury.State}");
+                step = 4;
                 at = Time.unscaledTime + 6;
             }
             else End($"PASS done, {BotVoice.Said} lines said: {string.Join(" ", BotVoice.Heard)}");
+        }
+
+        private float dazed;
+        private static RaidBots.Bot Brute => RunSquads.Bots.First(b => b.Squad == RaidBots.Kind.Stalker).Members[1];
+        private static void Picture()
+        {
+            var body = Brute.Body.body;
+            var chest = body.links[2].transform;
+            Debug.Log($"[BossTrial] chest={body.links[2].surfaceMaterial.Def?.name} wears={string.Join(",", body.wearing.Select(w => w.name))}");
+            for (int i = 0; i < 2; i++)
+            {
+                var eye = new GameObject("Trial eye").AddComponent<Camera>();
+                eye.CopyFrom(Camera.main);
+                eye.stereoTargetEye = StereoTargetEyeMask.None;
+                eye.fieldOfView = 60; eye.nearClipPlane = .05f; eye.cullingMask = ~0;
+                eye.transform.position = chest.position + Quaternion.Euler(0, i * 140 + 20, 0) * Vector3.ProjectOnPlane(chest.forward, Vector3.up).normalized * 1.5f + Vector3.up * .15f;
+                eye.transform.LookAt(chest.position + Vector3.up * .05f);
+                var lamp = eye.gameObject.AddComponent<Light>(); lamp.type = LightType.Point; lamp.range = 6; lamp.intensity = 3;
+                var film = new RenderTexture(900, 900, 24); eye.targetTexture = film; eye.Render();
+                RenderTexture.active = film; var shot = new Texture2D(900, 900, TextureFormat.RGB24, false); shot.ReadPixels(new Rect(0, 0, 900, 900), 0, 0); shot.Apply(); RenderTexture.active = null;
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(Application.persistentDataPath, "..", "berserker" + i + ".png"), shot.EncodeToPNG());
+                eye.targetTexture = null; Destroy(eye.gameObject);
+            }
+            Debug.Log("[BossTrial] pictures in " + Application.persistentDataPath);
         }
 
         private void End(string what)
