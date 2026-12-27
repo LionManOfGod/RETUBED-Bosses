@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+
+- Where there is open air between you and the Berserker, his super move is a climb and a nosedive. He crosses gaps that way.
+- His scream stops the moment he hits you, and the hit sounds a lot heavier.
+- He has separate recordings for charging up and for the flight.
+
 ## 1.1.0
 
 - The Berserker has a super move. When a friend of his dies or he loses a third of his health, there is a 50% chance that he screams, waits a second and flies at you head first at 22 m/s, from anywhere in the level. 80 damage. Kill him or daze him before he arrives.

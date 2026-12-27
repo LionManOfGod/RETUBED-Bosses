@@ -36,7 +36,8 @@ namespace RetubedBosses
                 var screen = (FacilityCampaignScreen)AccessTools.Field(typeof(FacilityPanel), "_currentScreen").GetValue(panel);
                 AccessTools.Field(typeof(FacilityCampaignScreen), "_loadout").SetValue(screen, free);
                 AccessTools.Field(typeof(FacilityCampaignScreen), "_campaign").SetValue(screen, road);
-                panel.GoToFacility(new FacilityRun.Config { mode = mode.RefId, campaign = road.RefId, isMultiLevelRun = true, randomizeSeed = false, seed = -2000510018, loadout = free.RefId }, mode);
+                panel.GoToFacility(new FacilityRun.Config { mode = mode.RefId, campaign = road.RefId, isMultiLevelRun = !dive,
+                    singleLevel = dive ? ContentLoadManager.GetAssetsOfType<FacilityLevel>().First(x => x.RefId.ToString() == prefix + "FacilityLevel/FLevel_Bunker5_Stilts").RefId : default, randomizeSeed = false, seed = -2000510018, loadout = free.RefId }, mode);
                 step = 1;
                 at = Time.unscaledTime + 10;
                 return;
@@ -45,7 +46,7 @@ namespace RetubedBosses
             if (step == 1)
             {
                 if (off) { End("FAIL the squads are off"); return; }
-                if (RunSquads.Bots.Count < 5 || !RunSquads.Bots.All(b => b.Complete)) return;
+                if (dive ? !RunSquads.Bots.Any(b => b.Squad == RaidBots.Kind.Stalker && b.Complete) : RunSquads.Bots.Count < 5 || !RunSquads.Bots.All(b => b.Complete)) return;
                 int shirts = RunSquads.Bots.SelectMany(b => b.Members).Where(m => m.Body).Sum(m => m.Body.GetComponentsInChildren<SosigSkinner>(true).Count(BotGear.IsShirt));
                 Debug.Log($"[BossTrial] PASS {string.Join(", ", RunSquads.Bots.Select(b => b.Squad + " " + b.Members.Count))}, shirts {shirts}, recordings {VoiceBank.Count}");
                 var brute = RunSquads.Bots.First(b => b.Squad == RaidBots.Kind.Stalker).Members[1].Body.transform.position;
@@ -55,6 +56,7 @@ namespace RetubedBosses
                 foreach (var other in RunSquads.Bots.SelectMany(b => b.Members)) if (other.Body && other.Alive && other != Brute) other.Body.body.Die(default);
                 homes = RunSquads.Bots.Where(b => b.Squad != RaidBots.Kind.Stalker).SelectMany(b => b.Members).Where(m => m.Body).Select(m => m.Body.transform.position).ToArray();
                 health = one.CurrentHealth;
+                if (dive) { var ground = NavMesh.CalculateTriangulation().vertices; var dice = new System.Random(3); homes = Enumerable.Range(0, 30).Select(i => ground[dice.Next(ground.Length)]).ToArray(); step = 10; at = Time.unscaledTime + 1; return; }
                 Debug.Log($"[BossTrial] {(one.Head.position.y - one.Playspace.position.y is > 1.8f and < 1.86f ? "PASS" : "FAIL")} the headset is {one.Head.position.y - one.Playspace.position.y:F2} m above the floor");
                 step = 2;
                 at = Time.unscaledTime + 1;
@@ -105,11 +107,13 @@ namespace RetubedBosses
                     Debug.Log($"[BossTrial] fly speed {speed:F1} body {Vector3.Angle(b.links[3].transform.position - b.links[0].transform.position, Vector3.up):F0} degrees, chest {b.links[2].transform.position.y - Brute.Body.transform.position.y:F2} m up, {(one.Head.position - b.links[2].transform.position).magnitude:F1} m to go");
                 }
                 fastest = Mathf.Max(fastest, speed);
+                screamed |= BotVoice.Screams;
                 // Where nobody looks the game draws nothing, so the picture waits until he is near.
                 if (over == 0 && f.State == RaidBots.Rage.Torpedo && speed > 18 && (one.Head.position - b.links[2].transform.position).magnitude < 7) { over++; Picture("fly"); }
                 if (began > 0 && f.Hits > hitsBefore)
                 {
                     Debug.Log($"[BossTrial] {(Mathf.Abs(one.CurrentHealth - (100 - RaidBots.FlyDamage)) < 1.5f ? "PASS" : "FAIL")} the torpedo hit after {Time.unscaledTime - began:F1} s: health {one.CurrentHealth:F0}, top speed {fastest:F1}");
+                    Debug.Log($"[BossTrial] {(!BotVoice.Screams && BotVoice.Impacts == 2 && screamed ? "PASS" : "FAIL")} the scream was heard={screamed} and goes on={BotVoice.Screams}, impacts={BotVoice.Impacts}");
                     step = 5; at = Time.unscaledTime + 1.2f;
                 }
                 // Guards shoot here too.
@@ -119,7 +123,68 @@ namespace RetubedBosses
             else if (step == 5)
             {
                 Debug.Log($"[BossTrial] after it: {Brute.Fury.State}, body {Vector3.Angle(Brute.Body.body.links[3].transform.position - Brute.Body.body.links[0].transform.position, Vector3.up):F0} degrees");
-                step = 6;
+                step = 8;
+            }
+            else if (step == 10)
+            {
+                // The dive, on Stilts: from place to place until there is a lot of air around the player.
+                if (place > 0)
+                {
+                    var eye = one.Head.position; float high = 0; Vector3 a = default; int spots = 0;
+                    NavMesh.SamplePosition(eye + Vector3.down * 1.8f, out var stand, 2, NavMesh.AllAreas);
+                    var dice = new System.Random(place);
+                    for (int i = 0; i < 500; i++)
+                    {
+                        if (!NavMesh.SamplePosition(stand.position + new Vector3(dice.Next(-28, 29), dice.Next(-8, 9), dice.Next(-28, 29)), out var from, 2, NavMesh.AllAreas)) continue;
+                        spots++;
+                        float h = RaidBots.Climb(from.position, stand.position);
+                        if (h > high) { high = h; a = from.position; }
+                    }
+                    float up = Physics.Raycast(eye, Vector3.up, out var roof, 200, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? roof.distance : -1;
+                    Debug.Log($"[BossTrial] place {place}: ceiling {up:F1} m over the head, {spots} spots, best climb {high:F1} m from {(a - stand.position).magnitude:F0} m away");
+                    if (high >= 4.5f || place == homes.Length && high > 0)
+                    {
+                        var was = Brute.Body.transform.position;
+                        Brute.Body.brain.Locomotor.nav.Warp(a);
+                        Brute.Body.body.Teleport(was, a);
+                        hitsBefore = Brute.Fury.Hits;
+                        Brute.Fury.WishUntil = Time.timeSinceLevelLoad + 20;
+                        over = 1; step = 6; began = Time.unscaledTime; at = 0;
+                        return;
+                    }
+                }
+                AccessTools.Field(typeof(Player), "_currentHealth").SetValue(one, 100f);
+                if (place >= homes.Length) { End("FAIL no open air anywhere"); return; }
+                one.Teleport(homes[place++] + Vector3.up * .05f, Vector3.forward);
+                at = Time.unscaledTime + 2;
+            }
+            else if (step == 6)
+            {
+                var b = Brute.Body.body; var f = Brute.Fury;
+                if (f.Dives && Time.unscaledTime > next)
+                {
+                    next = Time.unscaledTime + .1f;
+                    Debug.Log($"[BossTrial] dive chest {b.links[2].transform.position.y - f.From.y:F1} m above the start, body {Vector3.Angle(b.links[3].transform.position - b.links[0].transform.position, Vector3.up):F0} degrees, {(one.Head.position - b.links[2].transform.position).magnitude:F1} m to go");
+                }
+                float share = f.Dives ? (Time.timeSinceLevelLoad - f.DivesAt) / f.Lasts : 0;
+                if (share > .3f && over == 1) { over++; Picture("climb"); }
+                if (share > .75f && over == 2) { over++; Picture("dive"); }
+                if (f.Hits > hitsBefore)
+                {
+                    Debug.Log($"[BossTrial] {(f.Dove > 0 && Mathf.Abs(one.CurrentHealth - 20) < 1.5f ? "PASS" : "FAIL")} the dive: health {one.CurrentHealth:F0}, dives {f.Dove}, screams={BotVoice.Screams}");
+                    step = 7; began = Time.unscaledTime;
+                    AccessTools.Field(typeof(Player), "_currentHealth").SetValue(one, 100f);
+                }
+                else AccessTools.Field(typeof(Player), "_currentHealth").SetValue(one, 100f);
+                if (step == 6 && Time.unscaledTime > began + 25) End($"FAIL no dive hit. dives={f.Dove} state={f.State}");
+            }
+            else if (step == 7)
+            {
+                AccessTools.Field(typeof(Player), "_currentHealth").SetValue(one, 100f);
+                if (Time.unscaledTime < began + 5) return;
+                var legs = Brute.Body.brain.Locomotor.nav;
+                Debug.Log($"[BossTrial] {(legs.isOnNavMesh && legs.updatePosition ? "PASS" : "FAIL")} back on the floor: {Brute.Fury.State}, alive={Brute.Alive}, punches since {Brute.Fury.Punches}, charges {Brute.Fury.Charges}, control={Brute.Body.body.FullyInControl}, chest {Brute.Body.body.links[2].transform.position.y - Brute.Body.transform.position.y:F1} m up");
+                step = 8;
             }
             else End($"PASS done, {BotVoice.Said} lines said: {string.Join(" ", BotVoice.Heard)}");
         }
@@ -133,6 +198,9 @@ namespace RetubedBosses
 
         private float dazed, began, next, fastest;
         private int over, hitsBefore;
+        private bool screamed;
+        private int place;
+        private readonly bool dive = Environment.GetEnvironmentVariable("BOSSES_TRIAL_DIVE") == "1";
         private Vector3[] homes;
         private static RaidBots.Bot Brute => RunSquads.Bots.First(b => b.Squad == RaidBots.Kind.Stalker).Members[1];
         private static void Picture(string name)

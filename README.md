@@ -15,7 +15,7 @@ Five squads of rivals roam the facilities. Each member has their own face, voice
 - **Magpies** (level 2) — Two thieves who are after your loot, and mostly run away with it.
 - **Wardens** (level 3) — Three calm professionals. Once they have seen you, they hunt you.
 - **Breakers** (the Habs) — Three brutes. One leaves a live grenade behind, one throws them, and one has a big gun in each hand.
-- **The Stalker and his crew** (level 5) — The Stalker follows you out of sight. The Berserker runs at 10 m/s and sends you flying with brass knuckles, for 25 damage a blow, or 40 when he hits you at full speed. When a friend of his dies or he loses a third of his health, he may scream and fly at you head first from anywhere, for 80 damage. The Sniper stays far away. Watch for his laser.
+- **The Stalker and his crew** (level 5) — The Stalker follows you out of sight. The Berserker runs at 10 m/s and sends you flying with brass knuckles, for 25 damage a blow, or 40 when he hits you at full speed. When a friend of his dies or he loses a third of his health, he may scream and fly at you head first from anywhere, or climb and dive at you from above where there is open air, for 80 damage. The Sniper stays far away. Watch for his laser.
 
 They are nobody's friends. They fight you, the guards and each other. The game's own enemies stay as they are.
 
