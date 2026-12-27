@@ -10,7 +10,7 @@ using UnityEngine;
 namespace RetubedBosses
 {
     // The five squads of the co-op mod in the game's own levels, for one player.
-    [BepInPlugin("lionmanofgod.bosses", "Bosses", "1.0.2")]
+    [BepInPlugin("lionmanofgod.bosses", "Bosses", "1.0.3")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private const string Coop = "lionmanofgod.coop";
@@ -110,21 +110,21 @@ namespace RetubedBosses
         }
 
         // The Berserker's fist landed. The game's difficulty does not change it.
-        private static void Beaten(ulong id, Sosig by, Vector3 at, Vector3 push)
+        private static void Beaten(ulong id, Sosig by, Vector3 at, Vector3 push, float damage)
         {
             var one = Singleton<Player>.I;
             if (!one || !one.Head) return;
             var source = by.GetDamageSource();
             source.weaponName = "Brass Knuckles";
             var box = (PlayerHitbox)AccessTools.Field(typeof(Player), "_hitboxTorso").GetValue(one);
-            box.MeleeHit(new DamageSummary { amount = RaidBots.FistDamage / Mathf.Max(.01f, RemoteTarget.NativeScale), position = at, direction = push, source = source, collider = box.Collider });
+            box.MeleeHit(new DamageSummary { amount = damage / Mathf.Max(.01f, RemoteTarget.NativeScale), position = at, direction = push, source = source, collider = box.Collider });
             // Off their feet and away, however fast they already go that way.
             push = Vector3.ClampMagnitude(push, 12);
             var walks = one.CharacterController;
             float already = Vector3.Dot(walks.Velocity + me.thrown, push.normalized);
             me.thrown += push.normalized * Mathf.Max(0, push.magnitude - Mathf.Max(0, already));
             walks.Motor.ForceUnground(.1f);
-            Thuds.Thud(at, 60, 3);
+            Thuds.Thud(at, damage * 2.4f, 3);
         }
 
         private static void AfterVelocity(RaycastCharacterController __instance, ref Vector3 currentVelocity)

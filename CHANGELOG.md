@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.3
+
+- The first blow of a Berserker's charge does 40 damage instead of 25 and throws you farther. Step aside.
+
 ## 1.0.2
 
 - The Berserker wears body armor. It stops pistol rounds, but not rifles.
