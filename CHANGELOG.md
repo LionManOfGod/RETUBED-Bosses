@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4
+
+- The Berserker no longer tips over flat in the air when he charges.
+
 ## 1.0.3
 
 - The first blow of a Berserker's charge does 40 damage instead of 25 and throws you farther. Step aside.
