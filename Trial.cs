@@ -23,6 +23,7 @@ namespace RetubedBosses
                 var panel = FindFirstObjectByType<FacilityPanel>(FindObjectsInactive.Include);
                 if (!panel || !one || !one.Head) return;
                 Application.runInBackground = true;
+                if (at == 0) new Harmony("lionmanofgod.bosses.trial").Patch(AccessTools.Method(typeof(Player), "Update_TorsoTransform"), prefix: new HarmonyMethod(typeof(Plugin), nameof(SixFeet)));
                 if (at == 0) { at = Time.unscaledTime + 15; return; }
                 Config.SaveOnConfigSet = false;
                 RunSquads.TrialOdds(100, 100);
@@ -52,6 +53,7 @@ namespace RetubedBosses
                     { one.Teleport(floor.position + Vector3.up * .05f, Vector3.ProjectOnPlane(brute - floor.position, Vector3.up)); break; }
                 foreach (var other in RunSquads.Bots.SelectMany(b => b.Members)) if (other.Body && other.Alive && other != Brute) other.Body.body.Die(default);
                 health = one.CurrentHealth;
+                Debug.Log($"[BossTrial] {(one.Head.position.y - one.Playspace.position.y is > 1.8f and < 1.86f ? "PASS" : "FAIL")} the headset is {one.Head.position.y - one.Playspace.position.y:F2} m above the floor");
                 step = 2;
                 at = Time.unscaledTime + 1;
             }
@@ -74,6 +76,13 @@ namespace RetubedBosses
                 at = Time.unscaledTime + 6;
             }
             else End($"PASS done, {BotVoice.Said} lines said: {string.Join(" ", BotVoice.Heard)}");
+        }
+
+        // A rule for every test: the headset is six feet above the floor.
+        private static void SixFeet(Player __instance)
+        {
+            var head = __instance.Head;
+            if (head && __instance.Playspace) head.position = new Vector3(head.position.x, __instance.Playspace.position.y + 1.83f, head.position.z);
         }
 
         private float dazed;
