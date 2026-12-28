@@ -17,8 +17,14 @@ namespace RetubedBosses
         private float at, health, slowest;
         private void Trial()
         {
-            if (Time.unscaledTime < at || step == 9) return;
             var one = Singleton<Player>.I;
+            if (step is 7 or 11 or 12)
+            {
+                // Nobody else is about, and nobody dies.
+                one.invincible = true;
+                foreach (var other in Singleton<AIManager>.I.sosigs.ToArray()) if (other && other != Brute.Body && other.gameObject.activeSelf) other.gameObject.SetActive(false);
+            }
+            if (Time.unscaledTime < at || step == 9) return;
             if (step == 0)
             {
                 var panel = FindFirstObjectByType<FacilityPanel>(FindObjectsInactive.Include);
@@ -78,51 +84,6 @@ namespace RetubedBosses
                 AccessTools.Field(typeof(Player), "_currentHealth").SetValue(one, 100f);
                 if (Brute.Body.body.Concussed) return;
                 Debug.Log($"[BossTrial] {(Time.timeSinceLevelLoad - dazed is > 1.8f and < 2.4f ? "PASS" : "FAIL")} an 8 second daze took {Time.timeSinceLevelLoad - dazed:F1} s. punches={Brute.Fury.Punches} state={Brute.Fury.State}");
-                // The torpedo, from as far away as there is a way.
-                NavMesh.SamplePosition(Brute.Body.transform.position, out var from, 2, NavMesh.AllAreas);
-                float far = 0; var best = from.position; var road = new NavMeshPath();
-                // Where another squad began is surely inside the level.
-                foreach (var home in homes)
-                {
-                    if (!NavMesh.SamplePosition(home, out var spot, 1.5f, NavMesh.AllAreas) || !NavMesh.CalculatePath(from.position, spot.position, NavMesh.AllAreas, road) || road.status != NavMeshPathStatus.PathComplete) continue;
-                    float length = 0; for (int k = 1; k < road.corners.Length; k++) length += (road.corners[k] - road.corners[k - 1]).magnitude;
-                    if (length > far && length < 120) { far = length; best = spot.position; }
-                }
-                one.Teleport(best + Vector3.up * .05f, Vector3.forward);
-                AccessTools.Field(typeof(Player), "_currentHealth").SetValue(one, 100f);
-                hitsBefore = Brute.Fury.Hits;
-                Brute.Fury.WishUntil = Time.timeSinceLevelLoad + 30;
-                Debug.Log($"[BossTrial] torpedo over {far:F0} m of way, {(best - from.position).magnitude:F0} m apart");
-                step = 4;
-                began = Time.unscaledTime;
-            }
-            else if (step == 4)
-            {
-                if (!Brute.Body || !Brute.Body.locomotor.nav) { End("FAIL he or the level is gone"); return; }
-                var b = Brute.Body.body; var f = Brute.Fury;
-                float speed = Brute.Body.locomotor.nav.velocity.magnitude;
-                if (f.State == RaidBots.Rage.Torpedo && Time.unscaledTime > next)
-                {
-                    next = Time.unscaledTime + .15f;
-                    Debug.Log($"[BossTrial] fly speed {speed:F1} body {Vector3.Angle(b.links[3].transform.position - b.links[0].transform.position, Vector3.up):F0} degrees, chest {b.links[2].transform.position.y - Brute.Body.transform.position.y:F2} m up, {(one.Head.position - b.links[2].transform.position).magnitude:F1} m to go");
-                }
-                fastest = Mathf.Max(fastest, speed);
-                screamed |= BotVoice.Screams;
-                // Where nobody looks the game draws nothing, so the picture waits until he is near.
-                if (over == 0 && f.State == RaidBots.Rage.Torpedo && speed > 18 && (one.Head.position - b.links[2].transform.position).magnitude < 7) { over++; Picture("fly"); }
-                if (began > 0 && f.Hits > hitsBefore)
-                {
-                    Debug.Log($"[BossTrial] {(Mathf.Abs(one.CurrentHealth - (100 - RaidBots.FlyDamage)) < 1.5f ? "PASS" : "FAIL")} the torpedo hit after {Time.unscaledTime - began:F1} s: health {one.CurrentHealth:F0}, top speed {fastest:F1}");
-                    Debug.Log($"[BossTrial] {(!BotVoice.Screams && BotVoice.Impacts == 2 && screamed ? "PASS" : "FAIL")} the scream was heard={screamed} and goes on={BotVoice.Screams}, impacts={BotVoice.Impacts}");
-                    step = 5; at = Time.unscaledTime + 1.2f;
-                }
-                // Guards shoot here too.
-                else AccessTools.Field(typeof(Player), "_currentHealth").SetValue(one, 100f);
-                if (step == 4 && Time.unscaledTime > began + 40) End($"FAIL no hit. flights={f.Flights} state={f.State} fastest={fastest:F1}");
-            }
-            else if (step == 5)
-            {
-                Debug.Log($"[BossTrial] after it: {Brute.Fury.State}, body {Vector3.Angle(Brute.Body.body.links[3].transform.position - Brute.Body.body.links[0].transform.position, Vector3.up):F0} degrees");
                 step = 8;
             }
             else if (step == 10)
@@ -184,7 +145,52 @@ namespace RetubedBosses
                 if (Time.unscaledTime < began + 5) return;
                 var legs = Brute.Body.brain.Locomotor.nav;
                 Debug.Log($"[BossTrial] {(legs.isOnNavMesh && legs.updatePosition ? "PASS" : "FAIL")} back on the floor: {Brute.Fury.State}, alive={Brute.Alive}, punches since {Brute.Fury.Punches}, charges {Brute.Fury.Charges}, control={Brute.Body.body.FullyInControl}, chest {Brute.Body.body.links[2].transform.position.y - Brute.Body.transform.position.y:F1} m up");
-                step = 8;
+                step = 11; at = 0;
+            }
+            else if (step == 11)
+            {
+                // A charge and a flight, each once at somebody who stands still and once at somebody who steps aside.
+                AccessTools.Field(typeof(Player), "_currentHealth").SetValue(one, 100f);
+                if (round == 4) { step = 8; return; }
+                bool flies = round > 1;
+                NavMesh.SamplePosition(one.Head.position + Vector3.down * 1.8f, out var stand, 2, NavMesh.AllAreas);
+                var dice = new System.Random(round + 40 + tries);
+                for (int i = 0; i < 1500; i++)
+                {
+                    if (!NavMesh.SamplePosition(stand.position + new Vector3(dice.Next(-20, 21), dice.Next(-1, 2), dice.Next(-20, 21)), out var from, 1, NavMesh.AllAreas)) continue;
+                    var gap = Vector3.ProjectOnPlane(stand.position - from.position, Vector3.up);
+                    if (gap.magnitude is < 9 or > 20 || Mathf.Abs(stand.position.y - from.position.y) > 1 || NavMesh.Raycast(from.position, stand.position, out _, NavMesh.AllAreas) || !RaidBots.Straight(from.position, stand.position)) continue;
+                    if (flies && RaidBots.Climb(from.position, stand.position) > 0) continue;
+                    aside = stand.position + Quaternion.Euler(0, 90, 0) * gap.normalized * 1.8f;
+                    if (NavMesh.Raycast(stand.position, aside, out _, NavMesh.AllAreas)) continue;
+                    var was = Brute.Body.transform.position;
+                    Brute.Body.brain.Locomotor.nav.Warp(from.position);
+                    Brute.Body.body.Teleport(was, from.position);
+                    var f = Brute.Fury;
+                    f.State = RaidBots.Rage.Hunt; f.StunnedUntil = 0; f.ReadyAt = flies ? float.MaxValue : 0; f.WishUntil = flies ? Time.timeSinceLevelLoad + 20 : -99;
+                    landed = f.Landed; charges = f.Charges; flights = f.Flights; stepped = false; line = gap.normalized; began = Time.unscaledTime; step = 12; at = 0;
+                    Debug.Log($"[BossTrial] round {round}: {(flies ? "a flight" : "a charge")} over {gap.magnitude:F0} m{(round % 2 == 1 ? ", and I step aside" : "")}");
+                    return;
+                }
+                if (++tries > homes.Length) { End("FAIL no straight way for round " + round); return; }
+                one.Teleport(homes[tries % homes.Length] + Vector3.up * .05f, Vector3.forward);
+                at = Time.unscaledTime + 2;
+            }
+            else if (step == 12)
+            {
+                AccessTools.Field(typeof(Player), "_currentHealth").SetValue(one, 100f);
+                var f = Brute.Fury; bool flies = round > 1, dodges = round % 2 == 1;
+                var to = Vector3.ProjectOnPlane(one.Head.position - Brute.Body.transform.position, Vector3.up);
+                bool goes = f.State == RaidBots.Rage.Charge && f.Runs || f.Dives;
+                if (goes && Time.unscaledTime > next) { next = Time.unscaledTime + .2f; Debug.Log($"[BossTrial] {f.State} {to.magnitude:F1} m to go, off the line {Vector3.ProjectOnPlane(to, line).magnitude:F1} m, speed {Brute.Body.brain.Locomotor.nav.velocity.magnitude:F1}"); }
+                if (goes && dodges && !stepped && to.magnitude < 6) { stepped = true; one.Teleport(aside + Vector3.up * .05f, -line); }
+                if (f.State == RaidBots.Rage.Breathe && (f.Charges > charges || f.Flights > flights))
+                {
+                    bool hit = f.Landed > landed;
+                    Debug.Log($"[BossTrial] {(hit != dodges && (flies ? f.Flights == flights + 1 : f.Charges == charges + 1) ? "PASS" : "FAIL")} round {round}: hit={hit} stepped={stepped} charges+{f.Charges - charges} flights+{f.Flights - flights} next charge in {f.ReadyAt - Time.timeSinceLevelLoad:F1} s");
+                    round++; step = 11; at = Time.unscaledTime + 3;
+                }
+                else if (Time.unscaledTime > began + 15) { Debug.Log($"[BossTrial] FAIL round {round}: state={f.State} charges+{f.Charges - charges} flights+{f.Flights - flights}"); round++; step = 11; at = 0; }
             }
             else End($"PASS done, {BotVoice.Said} lines said: {string.Join(" ", BotVoice.Heard)}");
         }
@@ -196,9 +202,10 @@ namespace RetubedBosses
             if (head && __instance.Playspace) head.position = new Vector3(head.position.x, __instance.Playspace.position.y + 1.83f, head.position.z);
         }
 
-        private float dazed, began, next, fastest;
-        private int over, hitsBefore;
-        private bool screamed;
+        private float dazed, began, next;
+        private int over, hitsBefore, round, tries, landed, charges, flights;
+        private bool stepped;
+        private Vector3 aside, line;
         private int place;
         private readonly bool dive = Environment.GetEnvironmentVariable("BOSSES_TRIAL_DIVE") == "1";
         private Vector3[] homes;

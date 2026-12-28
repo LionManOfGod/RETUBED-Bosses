@@ -10,7 +10,7 @@ using UnityEngine;
 namespace RetubedBosses
 {
     // The five squads of the co-op mod in the game's own levels, for one player.
-    [BepInPlugin("lionmanofgod.bosses", "Bosses", "1.2.0")]
+    [BepInPlugin("lionmanofgod.bosses", "Bosses", "1.3.0")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private const string Coop = "lionmanofgod.coop";

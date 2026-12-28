@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+- The Berserker is fairer. He comes after you on foot and charges only when there is a clear straight way to you, 6 to 9 seconds apart at the least.
+- A charge and the torpedo go straight and hardly turn. Step aside and he misses. If he hits a wall, he is dazed for 2 seconds.
+- The Sniper has his own voice.
+- The squads' voices are 50% louder, except the Stalker's.
+
 ## 1.2.0
 
 - Where there is open air between you and the Berserker, his super move is a climb and a nosedive. He crosses gaps that way.
