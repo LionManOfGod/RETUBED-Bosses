@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.0
+
+- The Berserker charges and flies through closed doors and breaks them for good. Doors that need a card, a coin or an alarm stay standing.
+- On Stilts he climbs into the air and can reach anybody anywhere.
+- He has new recordings, and his flight lines follow each other in random order.
+- Apart from his 180 health, only his armor protects him now. A stun lasts 2.5 seconds.
+- Squads work together. Whoever spots you calls it out, some keep you busy while others go around, and they search together when they lose you.
+- The Stalker wears a gas mask instead of a helmet, and a vest. The Wardens wear vests too. The Sniper has light armor.
+- The Stalker and Breakers 1 and 2 carry a large blade and cut whoever comes close.
+- Every boss carries a pack that fits: a keycard, magazines for the gun, money and other loot.
+
 ## 1.3.0
 
 - The Berserker is fairer. He comes after you on foot and charges only when there is a clear straight way to you, 6 to 9 seconds apart at the least.

@@ -1,5 +1,6 @@
 #if TRIAL
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Footlong;
 using Footlong.AI;
@@ -15,10 +16,56 @@ namespace RetubedBosses
     {
         private int step;
         private float at, health, slowest;
+        private Vector3 doorsFrom, doorsTo;
+        private int doorsWant, smashed;
+        private bool shot, again;
+        private readonly bool team = System.Environment.GetEnvironmentVariable("BOSSES_TRIAL_TEAM") == "1";
+        private int crew, calls, flanks, sweeps;
+        private float tell;
+        private string jobs = "";
+        private static void Catalog()
+        {
+            foreach (var item in ItemDb.GetAllItems().Concat(ContentLoadManager.GetAssetsOfType<ItemDef>()).Where(i => i).Distinct())
+            {
+                string kinds = string.Join(" ", item.GetAllProperties()?.Where(p => p != null).Select(p => p.GetType().Name.Replace("Item", "").Replace("Def", "")) ?? new string[0]);
+                string n = item.name;
+                bool firearm = kinds.Contains("Firearm") || kinds.Contains("Round");
+                if (!firearm || kinds.Contains("Melee")) Debug.Log($"[Catalog] {n} | {kinds} | {item.MassGrams:F0} g {item.Bounds.size}");
+            }
+            foreach (var b in RunSquads.Bots.SelectMany(b => b.Members)) if (b.Body)
+                foreach (var worn in b.Body.body.wearing) if (worn && worn.storages != null) foreach (var place in worn.storages)
+                    Debug.Log($"[Catalog] {b.Name} {worn.name} holds {place.GetType().Name} {(place is GridStorage grid ? grid.name + " " + AccessTools.Field(typeof(GridStorage), "size")?.GetValue(grid) : "")}");
+        }
+        private static IEnumerable<RaidBots> Squads() => RunSquads.Bots.Where(b => b.Squad != RaidBots.Kind.Stalker);
+        private void Jobs(RaidBots squad, float now)
+        {
+            foreach (var m in squad.Members.Where(m => m.Alive)) if (m.Job != RaidBots.Job.None && !jobs.Contains(m.Number + ":" + m.Job)) jobs += m.Number + ":" + m.Job + " ";
+            if (now < tell) return;
+            tell = now + 3;
+            var one = Singleton<Player>.I;
+            Debug.Log("[BossTrial]   " + string.Join(", ", squad.Members.Where(m => m.Alive).Select(m => $"{m.Number} {m.Job} sees={m.Body.brain.HasMainThreat} {(m.Body.transform.position - one.Head.position).magnitude:F0} m")));
+        }
+        private System.Random places = new System.Random(5);
         private void Trial()
         {
             var one = Singleton<Player>.I;
-            if (step is 7 or 11 or 12)
+            if (step >= 40)
+            {
+                one.invincible = true;
+                var now = blades.ElementAtOrDefault(crew);
+                foreach (var other in Singleton<AIManager>.I.sosigs.ToArray())
+                    if (other && step < 42 && other.gameObject.activeSelf != (now?.Body == other)) other.gameObject.SetActive(now?.Body == other);
+            }
+            else if (step >= 30)
+            {
+                one.invincible = true;
+                var mine = Squads().ElementAtOrDefault(crew);
+                foreach (var other in Singleton<AIManager>.I.sosigs.ToArray())
+                    if (other && mine != null && step == 30 && !mine.Members.Any(m => m.Body == other))
+                    { var whose = RunSquads.Bots.FirstOrDefault(b => b.Members.Any(m => m.Body == other)); if (whose == null || whose.Squad == RaidBots.Kind.Stalker || Squads().Take(crew).Contains(whose)) Destroy(other.gameObject); else if (other.gameObject.activeSelf) other.gameObject.SetActive(false); }
+                if (mine != null && step == 30) foreach (var m in mine.Members) if (m.Body && !m.Body.gameObject.activeSelf) m.Body.gameObject.SetActive(true);
+            }
+            else if (step is 7 or > 10)
             {
                 // Nobody else is about, and nobody dies.
                 one.invincible = true;
@@ -48,7 +95,9 @@ namespace RetubedBosses
                 at = Time.unscaledTime + 10;
                 return;
             }
-            if (Time.unscaledTime > at + 200) { End("FAIL at step " + step + " with squads " + string.Join(", ", RunSquads.Bots.Select(b => b.Squad + " " + b.Members.Count + " " + b.State))); return; }
+            if (step < 12 && Time.unscaledTime > at + 200) { End("FAIL at step " + step + " with squads " + string.Join(", ", RunSquads.Bots.Select(b => b.Squad + " " + b.Members.Count + " " + b.State))); return; }
+            // Now and then the panel does not start the level.
+            if (step == 1 && !again && Time.unscaledTime > at + 45 && FindFirstObjectByType<FacilityPanel>(FindObjectsInactive.Include)) { again = true; step = 0; at = Time.unscaledTime + 1; Debug.Log("[BossTrial] once more"); return; }
             if (step == 1)
             {
                 if (off) { End("FAIL the squads are off"); return; }
@@ -59,7 +108,9 @@ namespace RetubedBosses
                 for (int i = 0; i < 24; i++)
                     if (NavMesh.SamplePosition(brute + Quaternion.Euler(0, i * 15, 0) * Vector3.forward * (8 - i / 4f), out var floor, 1.5f, NavMesh.AllAreas))
                     { one.Teleport(floor.position + Vector3.up * .05f, Vector3.ProjectOnPlane(brute - floor.position, Vector3.up)); break; }
-                foreach (var other in RunSquads.Bots.SelectMany(b => b.Members)) if (other.Body && other.Alive && other != Brute) other.Body.body.Die(default);
+                if (kit) { blades = RunSquads.Bots.SelectMany(b => b.Members).Where(m => m.Temper.Blade != null).ToArray(); step = 40; at = Time.unscaledTime + 1; return; }
+                if (team) { step = 30; at = Time.unscaledTime + 1; return; }
+                foreach (var other in RunSquads.Bots.SelectMany(b => b.Members)) if (other.Body && other.Alive && other != Brute) try { other.Body.body.Die(default); } catch (NullReferenceException) { }
                 homes = RunSquads.Bots.Where(b => b.Squad != RaidBots.Kind.Stalker).SelectMany(b => b.Members).Where(m => m.Body).Select(m => m.Body.transform.position).ToArray();
                 health = one.CurrentHealth;
                 if (dive) { var ground = NavMesh.CalculateTriangulation().vertices; var dice = new System.Random(3); homes = Enumerable.Range(0, 30).Select(i => ground[dice.Next(ground.Length)]).ToArray(); step = 10; at = Time.unscaledTime + 1; return; }
@@ -83,7 +134,7 @@ namespace RetubedBosses
                 // His next punch would end the run.
                 AccessTools.Field(typeof(Player), "_currentHealth").SetValue(one, 100f);
                 if (Brute.Body.body.Concussed) return;
-                Debug.Log($"[BossTrial] {(Time.timeSinceLevelLoad - dazed is > 1.8f and < 2.4f ? "PASS" : "FAIL")} an 8 second daze took {Time.timeSinceLevelLoad - dazed:F1} s. punches={Brute.Fury.Punches} state={Brute.Fury.State}");
+                Debug.Log($"[BossTrial] {(Time.timeSinceLevelLoad - dazed is > 2.3f and < 2.9f ? "PASS" : "FAIL")} an 8 second daze took {Time.timeSinceLevelLoad - dazed:F1} s. punches={Brute.Fury.Punches} state={Brute.Fury.State}");
                 step = 8;
             }
             else if (step == 10)
@@ -151,7 +202,7 @@ namespace RetubedBosses
             {
                 // A charge and a flight, each once at somebody who stands still and once at somebody who steps aside.
                 AccessTools.Field(typeof(Player), "_currentHealth").SetValue(one, 100f);
-                if (round == 4) { step = 8; return; }
+                if (round == 4) { step = 13; at = Time.unscaledTime + 1; return; }
                 bool flies = round > 1;
                 NavMesh.SamplePosition(one.Head.position + Vector3.down * 1.8f, out var stand, 2, NavMesh.AllAreas);
                 var dice = new System.Random(round + 40 + tries);
@@ -192,6 +243,179 @@ namespace RetubedBosses
                 }
                 else if (Time.unscaledTime > began + 15) { Debug.Log($"[BossTrial] FAIL round {round}: state={f.State} charges+{f.Charges - charges} flights+{f.Flights - flights}"); round++; step = 11; at = 0; }
             }
+            else if (step == 13)
+            {
+                // Through closed doors: a charge and a flight, with as many doors as there are.
+                bool flies = round == 5;
+                if (round == 6) { step = 16; return; }
+                var gates = FindObjectsByType<Door>(FindObjectsInactive.Include, FindObjectsSortMode.None).Where(d => d && !d.IsFullyOpen && DoorSmash.Breakable(d)).ToArray();
+                int most = 0; Vector3 a = default, b = default;
+                var reach = flies ? new[] { 3f, 6, 10, 15, 22, 30 } : new[] { 3f, 5, 7, 9, 12 };
+                foreach (var gate in gates)
+                    foreach (int turn in new[] { 1, -1 })
+                        foreach (float back in reach)
+                            foreach (float on in reach)
+                            {
+                                if (back + on < 9 || !flies && back + on > 22) continue;
+                                var way = DoorSmash.Through(gate) * turn;
+                                if (!NavMesh.SamplePosition(gate.transform.position - way * back, out var from, 1, NavMesh.AllAreas) || !NavMesh.SamplePosition(gate.transform.position + way * on, out var to, 1, NavMesh.AllAreas)) continue;
+                                int count = Brute.Mates.Route(from.position, to.position)?.Count ?? 0;
+                                if (count > most) { most = count; a = from.position; b = to.position; }
+                            }
+                Debug.Log($"[BossTrial] {gates.Length} closed doors, at most {most} in a row");
+                if (most == 0) { End("FAIL no way through a door"); return; }
+                one.Teleport(b + Vector3.up * .05f, a - b);
+                doorsFrom = a; doorsTo = b; doorsWant = most; step = 14; at = Time.unscaledTime + 3;
+            }
+            else if (step == 14)
+            {
+                var f = Brute.Fury; bool flies = round == 5;
+                var was = Brute.Body.transform.position;
+                Brute.Body.brain.Locomotor.nav.Warp(doorsFrom);
+                Brute.Body.body.Teleport(was, doorsFrom);
+                f.State = RaidBots.Rage.Hunt; f.StunnedUntil = 0; f.ReadyAt = flies ? float.MaxValue : 0; f.WishUntil = flies ? Time.timeSinceLevelLoad + 20 : -99;
+                landed = f.Landed; charges = f.Charges; flights = f.Flights; smashed = f.Smashed; began = Time.unscaledTime; step = 15; at = 0;
+                Debug.Log($"[BossTrial] round {round}: {(flies ? "a flight" : "a charge")} over {(doorsTo - doorsFrom).magnitude:F0} m through {doorsWant} doors, hidden={Brute.Body.occludable && Brute.Body.occludable.SuperOccluded}");
+            }
+            else if (step == 15)
+            {
+                var f = Brute.Fury; bool flies = round == 5;
+                if (Time.unscaledTime > next && (f.Runs || f.Dives))
+                {
+                    next = Time.unscaledTime + .2f;
+                    Debug.Log($"[BossTrial] {f.State} {(Brute.Body.transform.position - doorsFrom).magnitude:F1} of {(doorsTo - doorsFrom).magnitude:F1} m, speed {Brute.Body.brain.Locomotor.nav.velocity.magnitude:F1}, goal {(Brute.Mind.Goal - Brute.Body.transform.position).magnitude:F1} m, link={Brute.Body.brain.Locomotor.IsOnNavMeshLink}, chest {(Brute.Body.body.links[2].transform.position - Brute.Body.transform.position).magnitude:F1}");
+                }
+                if (f.Smashed > smashed && !shot && flies) { shot = true; Picture("door-" + round); }
+                if (f.State == RaidBots.Rage.Breathe && (f.Charges > charges || f.Flights > flights))
+                {
+                    var gone = FindObjectsByType<Door>(FindObjectsInactive.Include, FindObjectsSortMode.None).Where(DoorSmash.Is).ToArray();
+                    foreach (var door in gone) { door.Close(); door.SetOpen(false); }
+                    bool open = gone.All(d => d.IsFullyOpen && !d.IsNotOpen);
+                    Debug.Log($"[BossTrial] {(f.Landed > landed && f.Smashed - smashed == doorsWant && open ? "PASS" : "FAIL")} round {round}: hit={f.Landed > landed} doors broken={f.Smashed - smashed} of {doorsWant}, stay open={open}, charges+{f.Charges - charges} flights+{f.Flights - flights} in {Time.unscaledTime - began:F1} s");
+                    round++; shot = false; step = 13; at = Time.unscaledTime + 3;
+                }
+                else if (Time.unscaledTime > began + 15) { Debug.Log($"[BossTrial] FAIL round {round}: state={f.State} charges+{f.Charges - charges} flights+{f.Flights - flights} broken={f.Smashed - smashed} at {(Brute.Body.transform.position - doorsFrom).magnitude:F1} m"); round++; step = 13; at = 0; }
+            }
+            else if (step == 16)
+            {
+                // Somebody anywhere on the map, and he anywhere else, where he cannot take off to them.
+                if (round == 11) { Debug.Log($"[BossTrial] {(smashed >= 3 ? "PASS" : "FAIL")} he got to {smashed} of 5 people anywhere on the map"); step = 8; return; }
+                if (round == 6) smashed = 0;
+                var ground = NavMesh.CalculateTriangulation().vertices;
+                for (int i = 0; i < 200; i++)
+                {
+                    Vector3 a = ground[places.Next(ground.Length)], b = ground[places.Next(ground.Length)];
+                    var way = new NavMeshPath();
+                    if (!NavMesh.SamplePosition(a, out var from, 1, NavMesh.AllAreas) || !NavMesh.SamplePosition(b, out var to, 1, NavMesh.AllAreas) || (a - b).magnitude is < 15 or > 90 ||
+                        !NavMesh.CalculatePath(from.position, to.position, NavMesh.AllAreas, way) || way.status != NavMeshPathStatus.PathComplete || Brute.Mates.FlightFrom(from.position, to.position).High >= 0) continue;
+                    doorsFrom = from.position; doorsTo = to.position; break;
+                }
+                one.Teleport(doorsTo + Vector3.up * .05f, doorsFrom - doorsTo);
+                step = 17; at = Time.unscaledTime + 2;
+            }
+            else if (step == 17)
+            {
+                var was = Brute.Body.transform.position;
+                Brute.Body.brain.Locomotor.nav.Warp(doorsFrom);
+                Brute.Body.body.Teleport(was, doorsFrom);
+                var f = Brute.Fury;
+                f.State = RaidBots.Rage.Wait; f.StunnedUntil = 0; f.ReadyAt = float.MaxValue; f.WishUntil = Time.timeSinceLevelLoad + 20; f.Looked = 0; f.Perch = null;
+                flights = f.Flights; landed = f.Landed; began = Time.unscaledTime; step = 18; at = 0;
+            }
+            else if (step == 18)
+            {
+                var f = Brute.Fury;
+                bool flown = f.Flights > flights && f.State != RaidBots.Rage.Torpedo;
+                if (!flown && Time.unscaledTime < began + 45 && (f.Flights > flights || Time.timeSinceLevelLoad < f.WishUntil)) return;
+                if (f.Flights > flights || f.Landed > landed) smashed++;
+                Debug.Log($"[BossTrial] somebody {(doorsTo - doorsFrom).magnitude:F0} m away: took off={f.Flights > flights} hit={f.Landed > landed} after {Time.unscaledTime - began:F0} s, places looked at={f.Looked}, came {(Brute.Body.transform.position - doorsTo).magnitude:F1} m close");
+                round++; step = 16; at = Time.unscaledTime + 1;
+            }
+            else if (step == 30)
+            {
+                var squad = Squads().ElementAtOrDefault(crew);
+                if (squad == null) { step = 8; return; }
+                var first = squad.Members.FirstOrDefault(m => m.Alive);
+                if (first == null || !first.Body.isActiveAndEnabled) { at = Time.unscaledTime + .5f; return; }
+                // In front of one of them. The others are wherever they are.
+                var here = first.Body.transform.position;
+                for (int i = 0; i < 300; i++)
+                {
+                    var turn = Quaternion.Euler(0, places.Next(360), 0) * Vector3.forward * (i < 150 ? places.Next(7, 15) : places.Next(3, 9));
+                    if (!NavMesh.SamplePosition(here + turn, out var spot, 1, NavMesh.AllAreas) || NavMesh.Raycast(here, spot.position, out _, NavMesh.AllAreas)) continue;
+                    one.Teleport(spot.position + Vector3.up * .05f, here - spot.position); break;
+                }
+                calls = squad.Callouts; flanks = squad.Flanks; sweeps = squad.Sweeps; jobs = ""; began = Time.unscaledTime; step = 31; at = 0;
+                Debug.Log($"[BossTrial] {squad.Squad}: somebody stands in front of {first.Name}");
+            }
+            else if (step == 31)
+            {
+                var squad = Squads().ElementAt(crew);
+                Jobs(squad, Time.unscaledTime);
+                if (Time.unscaledTime < began + 18) return;
+                var ground = NavMesh.CalculateTriangulation().vertices;
+                var far = ground.OrderByDescending(v => squad.Members.Where(m => m.Alive).Min(m => (m.Body.transform.position - v).sqrMagnitude)).First();
+                if (NavMesh.SamplePosition(far, out var away, 1, NavMesh.AllAreas)) one.Teleport(away.position + Vector3.up * .05f, Vector3.forward);
+                Debug.Log("[BossTrial]   he is gone"); began = Time.unscaledTime; step = 32;
+            }
+            else if (step == 32)
+            {
+                var squad = Squads().ElementAt(crew);
+                Jobs(squad, Time.unscaledTime);
+                if (Time.unscaledTime < began + 25) return;
+                bool ok = squad.Callouts > calls && (jobs.Contains("Support") || jobs.Contains("Flank")) && (squad.Sweeps > sweeps || squad.Squad == RaidBots.Kind.Warden);
+                Debug.Log($"[BossTrial] {(ok ? "PASS" : "FAIL")} {squad.Squad}: called out={squad.Callouts - calls} went around={squad.Flanks - flanks} arrived={squad.Arrived} searched={squad.Sweeps - sweeps} jobs {jobs}");
+                crew++; step = 30; at = Time.unscaledTime + 1;
+            }
+            else if (step == 40)
+            {
+                if (crew >= blades.Length)
+                {
+                    // A vest over a shirt, on the one who stands right here. Anybody the player cannot see is not drawn.
+                    var near = blades[blades.Length - 1];
+                    if (crew == blades.Length)
+                    {
+                        crew++; at = Time.unscaledTime + 1; one.invincible = true;
+                        RaidBots.Dress(near.Body.body, BotGear.Vest);
+                        return;
+                    }
+                    Picture("vest", near);
+                    foreach (var one2 in RunSquads.Bots.Where(b => b.Squad is RaidBots.Kind.Warden or RaidBots.Kind.Stalker).SelectMany(b => b.Members)) { one2.Body.gameObject.SetActive(true); Picture("armor-" + one2.Name.Replace(" ", ""), one2); }
+                    foreach (var b in RunSquads.Bots.SelectMany(b => b.Members)) if (b.Body && b.Alive) { b.Body.gameObject.SetActive(true); try { b.Body.body.Die(default); } catch (NullReferenceException) { } }
+                    one.invincible = true;
+                    step = 42; at = Time.unscaledTime + 6; return;
+                }
+                var bot = blades[crew];
+                var here = bot.Body.transform.position;
+                for (int i = 0; i < 300; i++)
+                {
+                    if (!NavMesh.SamplePosition(here + Quaternion.Euler(0, places.Next(360), 0) * Vector3.forward * 1.5f, out var spot, .4f, NavMesh.AllAreas) || NavMesh.Raycast(here, spot.position, out _, NavMesh.AllAreas)) continue;
+                    one.Teleport(spot.position + Vector3.up * .05f, bot.Sneaks ? spot.position - here : here - spot.position); break;
+                }
+                RaidBots.KnifeOdds = 1;
+                AccessTools.Field(typeof(Player), "_currentHealth").SetValue(one, 100f);
+                Debug.Log($"[BossTrial] close to {bot.Name}, headset {one.Head.position.y - one.Playspace.position.y:F2} m, wears {string.Join(", ", bot.Body.body.wearing.Select(w => w.name))}");
+                Picture("hip-" + crew, bot);
+                calls = bot.Mates.Slashes; flanks = bot.Mates.Cuts; shot = false; began = Time.unscaledTime; step = 41; at = 0;
+            }
+            else if (step == 41)
+            {
+                var bot = blades[crew];
+                AccessTools.Field(typeof(Player), "_currentHealth").SetValue(one, 100f);
+                if (!shot && Time.timeSinceLevelLoad > bot.SlashAt + .36f && Time.timeSinceLevelLoad < bot.SlashAt + .6f) { shot = true; Picture("slash-" + crew, bot); }
+                if (bot.Mates.Cuts == flanks && Time.unscaledTime < began + (bot.Sneaks ? 60 : 15)) return;
+                Debug.Log($"[BossTrial] {(bot.Mates.Cuts > flanks ? "PASS" : "FAIL")} {bot.Name}: swings {bot.Mates.Slashes - calls} cuts {bot.Mates.Cuts - flanks}, now {(bot.Body.transform.position - one.Playspace.position).magnitude:F1} m, alive={bot.Alive}");
+                crew++; step = 40; at = Time.unscaledTime + .3f;
+            }
+            else if (step == 42)
+            {
+                foreach (var b in RunSquads.Bots.SelectMany(b => b.Members))
+                {
+                    var things = b.Bag ? b.Bag.storageGrids.Where(g => g?.grid).SelectMany(g => g.grid.GetStored()).Where(s => s).Select(s => s.name.Replace("(Clone)", "")).ToArray() : new string[0];
+                    Debug.Log($"[BossTrial] {(b.Bag && b.Carries.Count == 0 && things.Any(t => t.Contains("SecCard")) ? "PASS" : "FAIL")} {b.Name} {(b.Pack ? b.Pack.name : "no pack")} waiting {b.Carries.Count}: {string.Join(", ", things)}");
+                }
+                step = 8;
+            }
             else End($"PASS done, {BotVoice.Said} lines said: {string.Join(" ", BotVoice.Heard)}");
         }
 
@@ -210,11 +434,19 @@ namespace RetubedBosses
         private readonly bool dive = Environment.GetEnvironmentVariable("BOSSES_TRIAL_DIVE") == "1";
         private Vector3[] homes;
         private static RaidBots.Bot Brute => RunSquads.Bots.First(b => b.Squad == RaidBots.Kind.Stalker).Members[1];
-        private static void Picture(string name)
+        private readonly bool kit = Environment.GetEnvironmentVariable("BOSSES_TRIAL_KIT") == "1";
+        private RaidBots.Bot[] blades;
+        private static void Picture(string name, RaidBots.Bot who = null)
         {
-            var body = Brute.Body.body;
+            var body = (who ?? Brute).Body.body;
             var chest = body.links[2].transform;
             Debug.Log($"[BossTrial] chest={body.links[2].surfaceMaterial.Def?.name} wears={string.Join(",", body.wearing.Select(w => w.name))}");
+            // The game does not draw whom the player cannot see.
+            foreach (var skin in body.GetComponentsInChildren<SosigSkinner>(true))
+            {
+                skin.GetComponent<Renderer>().forceRenderingOff = false;
+                AccessTools.Method(typeof(SosigSkinner), "LateUpdate").Invoke(skin, null);
+            }
             for (int i = 0; i < 3; i++)
             {
                 var eye = new GameObject("Trial eye").AddComponent<Camera>();
