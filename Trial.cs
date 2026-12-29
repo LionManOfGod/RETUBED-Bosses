@@ -51,6 +51,137 @@ namespace RetubedBosses
         private bool thawSaid;
         private Vector3 frozenAt;
         private float frozen, farthest, crewEnd, crewMove;
+        private readonly bool fresh = Environment.GetEnvironmentVariable("BOSSES_TRIAL_NEW") == "1";
+        private Sosig Beside(SosigProfile kind, Vector3 at, Vector3 look, bool still, bool civilian)
+        {
+            var one = Singleton<AIManager>.I.SpawnSosig(kind, at, Quaternion.LookRotation(look), AIManager.Team.Hostile, true, 78);
+            one.brain.neutralSecurity = civilian;
+            one.brain.enabled = !still;
+            return one;
+        }
+        private void Alone(params Sosig[] stay)
+        {
+            foreach (var other in Singleton<AIManager>.I.sosigs.ToArray()) if (other && other.gameObject.activeSelf != stay.Contains(other)) other.gameObject.SetActive(stay.Contains(other));
+        }
+        private static void Say(bool good, string what) => Debug.Log($"[BossTrial] {(good ? "PASS" : "FAIL")} {what}");
+
+        // 0.49: the Breakers do not mind a guard in the way and kill civilians, the Berserker runs through a guard, and all his lines play.
+        private System.Collections.IEnumerator Newest(Player one)
+        {
+            one.invincible = true;
+            Say(one.Head.position.y - one.Playspace.position.y is > 1.8f and < 1.86f, $"the headset is {one.Head.position.y - one.Playspace.position.y:F2} m up");
+            var guard = Singleton<AIManager>.I.sosigs.First(a => a && a.profile && a.team == AIManager.Team.Hostile && RaidBots.Of(a) == null && !a.profile.IsCivilian).profile;
+            var kinds = Resources.FindObjectsOfTypeAll<SosigProfile>().Concat(ContentLoadManager.GetAssetsOfType<SosigProfile>()).Where(p => p && p.IsCivilian && p.name.Contains("Worker")).ToArray();
+            Debug.Log($"[BossTrial]   civilians: {string.Join(" ", kinds.Select(k => k.name).Distinct())}; in this level {string.Join(" ", Singleton<AIManager>.I.sosigs.Where(s => s && s.profile && s.profile.IsCivilian).GroupBy(s => s.team).Select(g => g.Key + " " + g.Count()))}");
+
+            var breakers = RunSquads.Bots.First(b => b.Squad == RaidBots.Kind.Breaker).Members;
+            // The player is close enough to keep them awake, and out of sight.
+            var here = breakers[0].Body.transform.position;
+            foreach (var m in breakers) m.Body.gameObject.SetActive(true);
+            Sosig victim = null, shield = null;
+            var floors = NavMesh.CalculateTriangulation().vertices;
+            for (int i = 0; i < 40000 && !victim; i++)
+            {
+                var from = floors[places.Next(floors.Length)]; var way = Quaternion.Euler(0, places.Next(360), 0) * Vector3.forward;
+                if ((from - one.Head.position).magnitude is < 15 or > 60 || !Physics.Linecast(from + Vector3.up * 1.6f, one.Head.position) || !NavMesh.SamplePosition(from + way * 8, out var there, .4f, NavMesh.AllAreas) || NavMesh.Raycast(from, there.position, out _, NavMesh.AllAreas) || !RaidBots.Straight(from, there.position)) continue;
+                here = from;
+                for (int k = 0; k < breakers.Count; k++)
+                {
+                    var was = breakers[k].Body.transform.position;
+                    NavMesh.SamplePosition(from - way * (k * 1.2f), out var spot, 2, NavMesh.AllAreas);
+                    breakers[k].Body.brain.Locomotor.nav.Warp(spot.position); breakers[k].Body.body.Teleport(was, spot.position);
+                }
+                victim = Beside(kinds[0], there.position, way, true, true); shield = Beside(guard, from + way * 6.2f, way, true, false);
+            }
+            if (!victim) { End("FAIL no room beside the Breakers"); yield break; }
+            var stay = breakers.Select(m => m.Body).Append(victim).Append(shield).ToArray();
+            float began = Time.unscaledTime, till = began + 45;
+            while (Time.unscaledTime < till && !victim.body.Dead) { Alone(stay); yield return new WaitForSecondsRealtime(.2f); }
+            foreach (var m in breakers) Debug.Log($"[BossTrial]   {m.Name}: {m.Body.brain.CurrentBehavior?.GetType().Name} threat={m.Body.brain.HasMainThreat} {(m.Body.transform.position - here).magnitude:F0} m from the start, rounds {m.Held?.Gun?.RoundsLeft}");
+            Say(victim.body.Dead, $"the Breakers killed the civilian behind a guard after {Time.unscaledTime - began:F0} s, {RaidBots.ShotsPast} shots with the guard in the way, guard alive {!shield.body.Dead}");
+            
+            // The game's own question before a shot, with a guard right in front of the muzzle.
+            foreach (bool breaker in new[] { true, false })
+            {
+                var who = breaker ? breakers.FirstOrDefault(m => m.Alive) : RunSquads.Bots.First(b => b.Squad == RaidBots.Kind.Warden).Members[0];
+                if (who == null) continue;
+                Alone(who.Body, shield);
+                yield return new WaitForSecondsRealtime(1.5f);
+                var gun = who.Held.GetComponentInChildren<SosigGun>();
+                var chest = shield.body.links[2].transform.position;
+                var ask = AccessTools.Method(typeof(SosigBehavior), "FriendlyFireRaycast");
+                var place = gun.Muzzle.position; var turn = gun.Muzzle.rotation;
+                gun.Muzzle.position = chest + Vector3.ProjectOnPlane(gun.Muzzle.position - chest, Vector3.up).normalized * 1.2f;
+                gun.Muzzle.rotation = Quaternion.LookRotation(chest - gun.Muzzle.position);
+                int past = RaidBots.ShotsPast;
+                bool holds = (bool)ask.Invoke(who.Body.brain.GetBehavior(0), new object[] { gun });
+                gun.Muzzle.SetPositionAndRotation(place, turn);
+                Say(holds != breaker && RaidBots.ShotsPast - past == (breaker ? 1 : 0), $"{who.Name} with a guard in front of the gun: {(holds ? "holds his fire" : "shoots")}");
+            }
+
+            // Yelling when his wish comes: his next line has to come anyway.
+            var brute = Brute;
+            Alone(brute.Body);
+            brute.Fury.State = RaidBots.Rage.Wait;
+            brute.Fury.ReadyAt = float.MaxValue;
+            yield return new WaitForSecondsRealtime(2);
+            var silent = new List<string>();
+            float loud = 0, fly = 0;
+            foreach (string line in BotVoice.Moments.Keys.Where(l => l != "death" && VoiceBank.Takes("berserker", l).Count > 0).Append("death"))
+            {
+                BotVoice.Hush(brute);
+                brute.SaysAgain.Clear(); brute.Mates.QuietUntil = 0;
+                BotVoice.Say(brute, "pain");
+                yield return new WaitForSecondsRealtime(.3f);
+                int before = BotVoice.Said;
+                BotVoice.Hush(brute);
+                brute.SaysAgain.Clear(); brute.Mates.QuietUntil = 0;
+                bool said = BotVoice.Say(brute, line) == true;
+                yield return new WaitForSecondsRealtime(.4f);
+                GameSound.Volumes.TryGetValue("berserker", out float took);
+                if (line.StartsWith("torpedo")) fly = took; else loud = took;
+                if (!said || BotVoice.Said == before || !BotVoice.Heard.Any(h => h.StartsWith("berserker/" + line))) silent.Add(line);
+            }
+            Say(silent.Count == 0, $"every line of the Berserker plays right after a yell{(silent.Count == 0 ? "" : ", but not " + string.Join(" ", silent))}");
+            Say(Mathf.Abs(loud - 6) < .1f && Mathf.Abs(fly - 9) < .1f, $"his voice is at {loud:F1} and in flight at {fly:F1}, the others at 3");
+            brute.Silent = false;
+
+            // A guard right in the lane of a charge and of a flight.
+            foreach (bool flies in new[] { false, true })
+            {
+                Vector3 from = default, to = default; bool found = false;
+                var ground = NavMesh.CalculateTriangulation().vertices;
+                for (int i = 0; i < 20000 && !found; i++)
+                {
+                    from = ground[places.Next(ground.Length)]; to = from + Quaternion.Euler(0, places.Next(360), 0) * Vector3.forward * 14;
+                    if (!NavMesh.SamplePosition(to, out var end, .5f, NavMesh.AllAreas) || NavMesh.Raycast(from, end.position, out _, NavMesh.AllAreas) || !RaidBots.Straight(from, end.position) || flies && RaidBots.Climb(from, end.position) > 0) continue;
+                    to = end.position; found = true;
+                }
+                if (!found) { Say(false, "no straight way"); continue; }
+                one.Teleport(to + Vector3.up * .05f, from - to);
+                var was = brute.Body.transform.position;
+                brute.Body.brain.Locomotor.nav.Warp(from); brute.Body.body.Teleport(was, from);
+                NavMesh.SamplePosition(Vector3.Lerp(from, to, .75f), out var middle, 1, NavMesh.AllAreas);
+                yield return new WaitForSecondsRealtime(1);
+                var block = Beside(guard, middle.position, from - to, true, false);
+                Alone(brute.Body, block);
+                yield return new WaitForSecondsRealtime(.5f);
+                var f = brute.Fury; int bowled = RaidBots.Bowled, landed = f.Landed;
+                float full = block.body.Mustard; var stood = block.body.links[1].transform.position;
+                f.State = RaidBots.Rage.Hunt; f.StunnedUntil = 0; f.ReadyAt = flies ? float.MaxValue : 0; f.WishUntil = flies ? Time.timeSinceLevelLoad + 20 : -99;
+                float thrown = 0;
+                for (float stop = Time.unscaledTime + 12; Time.unscaledTime < stop && f.Landed == landed && !(f.State == RaidBots.Rage.Breathe && RaidBots.Bowled > bowled);)
+                { yield return null; if (block && block.body.links[1]) thrown = Mathf.Max(thrown, (block.body.links[1].transform.position - stood).magnitude); }
+                yield return new WaitForSecondsRealtime(.7f);
+                if (block && block.body.links[1]) thrown = Mathf.Max(thrown, (block.body.links[1].transform.position - stood).magnitude);
+                Say(RaidBots.Bowled > bowled && f.Landed > landed, $"the Berserker {(flies ? "flew" : "charged")} through a guard: thrown {thrown:F1} m, health {full:F0} to {(block ? block.body.Mustard : 0):F0}, and hit the player {f.Landed - landed} times");
+                if (block) Destroy(block.gameObject);
+                yield return new WaitForSecondsRealtime(3);
+            }
+            Say(HeavySteps.Steps > 5 && Mathf.Abs(HeavySteps.Took - HeavySteps.Volume) < .1f, $"his heavy steps: {HeavySteps.Steps}, at {HeavySteps.Took:F1}");
+            End("PASS done");
+        }
+
         // The Stalker's crew alone. The player shows up at far places, and the Sniper has to stay with the Stalker.
         private void Together(Player one)
         {
@@ -113,6 +244,7 @@ namespace RetubedBosses
         {
             var one = Singleton<Player>.I;
             if (step == 60) { Together(one); return; }
+            if (step == 70) return;
             if (step >= 40)
             {
                 one.invincible = true;
@@ -172,6 +304,7 @@ namespace RetubedBosses
                 for (int i = 0; i < 24; i++)
                     if (NavMesh.SamplePosition(brute + Quaternion.Euler(0, i * 15, 0) * Vector3.forward * (8 - i / 4f), out var floor, 1.5f, NavMesh.AllAreas))
                     { one.Teleport(floor.position + Vector3.up * .05f, Vector3.ProjectOnPlane(brute - floor.position, Vector3.up)); break; }
+                if (fresh) { step = 70; StartCoroutine(Newest(one)); return; }
                 if (kit) { blades = RunSquads.Bots.SelectMany(b => b.Members).Where(m => m.Temper.Blade != null).ToArray(); step = 40; at = Time.unscaledTime + 1; return; }
                 if (together) { step = 60; return; }
                 if (team) { step = 30; at = Time.unscaledTime + 1; return; }

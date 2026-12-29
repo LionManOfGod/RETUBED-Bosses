@@ -14,7 +14,7 @@ Five squads of rivals roam the facilities. Each member has their own face, voice
 - **Timmies** (level 1) — Four beginners with cheap guns. Timmy 4 hears everything and panics.
 - **Magpies** (level 2) — Two thieves who are after your loot, and mostly run away with it.
 - **Wardens** (level 3) — Three calm professionals. Once they have seen you, they hunt you.
-- **Breakers** (the Habs) — Three brutes. One leaves a live grenade behind, one throws them, and one has a big gun in each hand.
+- **Breakers** (the Habs) — Three brutes. One leaves a live grenade behind, one throws them, and one has a big gun in each hand. They shoot even when a guard is in the way, and hunt civilians.
 - **The Stalker and his crew** (level 5) — The Stalker follows you out of sight. The Berserker sends you flying with brass knuckles, for 25 damage a blow. With a straight way to you he plants his feet and charges at 10 m/s, for 40. He can hardly turn, so step aside and let him run into the wall. When a friend of his dies or he loses a third of his health, he may scream and fly at you head first in a straight line, or climb and dive at you from above where there is open air, for 80 damage. The Sniper stays far away. Watch for his laser.
 
 They are friends with each other and with the guards, and they are after you. The game's own enemies stay as they are.

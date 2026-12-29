@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.3
+
+- **The Berserker runs through anybody in his way.** Guards and other squads get hurt and go flying when he charges or launches himself. Only the Stalker and the Sniper are safe.
+- **You hear him coming.** His footsteps are deeper and louder, and carry 45 meters instead of 25. His voice is twice as loud, and his launch is half as loud again.
+- **All his voice lines play.** The scream before a launch was missing when he had just yelled in pain.
+- **The Breakers no longer hold their fire for a guard in the way, and they hunt civilians.** Players still come first.
+
 ## 1.4.2
 
 - **The bosses and the guards are friends now.** Squads no longer fight each other or the guards. A squad still only calls out to its own members.
