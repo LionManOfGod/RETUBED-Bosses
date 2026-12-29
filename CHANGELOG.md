@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.4
+
+- The Berserker has 200 health instead of 180.
+
 ## 1.4.3
 
 - **The Berserker runs through anybody in his way.** Guards and other squads get hurt and go flying when he charges or launches himself. Only the Stalker and the Sniper are safe.
