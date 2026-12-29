@@ -17,7 +17,7 @@ Five squads of rivals roam the facilities. Each member has their own face, voice
 - **Breakers** (the Habs) — Three brutes. One leaves a live grenade behind, one throws them, and one has a big gun in each hand.
 - **The Stalker and his crew** (level 5) — The Stalker follows you out of sight. The Berserker sends you flying with brass knuckles, for 25 damage a blow. With a straight way to you he plants his feet and charges at 10 m/s, for 40. He can hardly turn, so step aside and let him run into the wall. When a friend of his dies or he loses a third of his health, he may scream and fly at you head first in a straight line, or climb and dive at you from above where there is open air, for 80 damage. The Sniper stays far away. Watch for his laser.
 
-They are nobody's friends. They fight you, the guards and each other. The game's own enemies stay as they are.
+They are friends with each other and with the guards, and they are after you. The game's own enemies stay as they are.
 
 ## Settings
 

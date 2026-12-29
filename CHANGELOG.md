@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.2
+
+- **The bosses and the guards are friends now.** Squads no longer fight each other or the guards. A squad still only calls out to its own members.
+
 ## 1.4.1
 
 - The Berserker chases at 5 m/s instead of 4, and at 3 m/s instead of 2.5 while he catches his breath.
