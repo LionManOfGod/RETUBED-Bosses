@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.1
+
+- The Berserker chases at 5 m/s instead of 4, and at 3 m/s instead of 2.5 while he catches his breath.
+- **Squads no longer wipe each other out before you meet them.** While no player is within 50 meters, a squad leaves the other squads and the guards alone. As soon as one is near, they fight everybody again.
+- The bosses have proper ammunition for their tier: Magpies tier 2, Wardens tier 3, Breakers and the Stalker tier 4. Before, their automatic guns had the weakest rounds in the game, which hardly got through a vest.
+- The Sniper stays with the Stalker and covers him. Before, he went after the nearest player on his own.
+- The Berserker no longer freezes on the spot, for example after his flight.
+
 ## 1.4.0
 
 - The Berserker charges and flies through closed doors and breaks them for good. Doors that need a card, a coin or an alarm stay standing.

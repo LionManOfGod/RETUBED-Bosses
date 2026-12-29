@@ -46,9 +46,73 @@ namespace RetubedBosses
             Debug.Log("[BossTrial]   " + string.Join(", ", squad.Members.Where(m => m.Alive).Select(m => $"{m.Number} {m.Job} sees={m.Body.brain.HasMainThreat} {(m.Body.transform.position - one.Head.position).magnitude:F0} m")));
         }
         private System.Random places = new System.Random(5);
+        private readonly bool together = Environment.GetEnvironmentVariable("BOSSES_TRIAL_CREW") == "1";
+        private int near, looked, moved, thawedThen;
+        private bool thawSaid;
+        private Vector3 frozenAt;
+        private float frozen, farthest, crewEnd, crewMove;
+        // The Stalker's crew alone. The player shows up at far places, and the Sniper has to stay with the Stalker.
+        private void Together(Player one)
+        {
+            one.invincible = true;
+            var crew = RunSquads.Bots.First(b => b.Squad == RaidBots.Kind.Stalker).Members;
+            foreach (var other in Singleton<AIManager>.I.sosigs.ToArray())
+                if (other && crew.Any(m => m.Body == other) != other.gameObject.activeSelf) other.gameObject.SetActive(!other.gameObject.activeSelf);
+            float now = Time.unscaledTime;
+            var stalker = crew[0]; var sniper = crew[2];
+            if (crewEnd == 0) { crewEnd = now + 150; Debug.Log($"[BossTrial] {(one.Head.position.y - one.Playspace.position.y is > 1.8f and < 1.86f ? "PASS" : "FAIL")} the headset is {one.Head.position.y - one.Playspace.position.y:F2} m up"); }
+            if (now >= crewMove)
+            {
+                crewMove = now + 30;
+                var ground = NavMesh.CalculateTriangulation().vertices;
+                for (int i = 0; i < 300; i++)
+                {
+                    var to = ground[places.Next(ground.Length)];
+                    var way = new NavMeshPath();
+                    if ((to - stalker.Body.transform.position).magnitude is < 40 or > 80 || !NavMesh.CalculatePath(stalker.Body.transform.position, to, NavMesh.AllAreas, way) || way.status != NavMeshPathStatus.PathComplete) continue;
+                    one.Teleport(to + Vector3.up * .05f, Vector3.forward);
+                    moved++;
+                    break;
+                }
+            }
+            if (now < tell) return;
+            tell = now + 1;
+            float apart = (sniper.Body.transform.position - stalker.Body.transform.position).magnitude;
+            looked++;
+            if (apart <= 35) near++;
+            farthest = Mathf.Max(farthest, apart);
+            if (looked % 5 == 0) Debug.Log($"[BossTrial]   Sniper {apart:F0} m from the Stalker, {(sniper.Body.transform.position - one.Head.position).magnitude:F0} m from the player, {sniper.Scope.Why}, shots {sniper.Scope.Shots}; Stalker {(stalker.Body.transform.position - one.Head.position).magnitude:F0} m from the player");
+            // Freezes the Berserker the way it happened in a raid, and sees whether he gets going again.
+            var brute = crew[1];
+            // The player is too far off for him to start a hunt by himself.
+            if (frozen == 0 && looked > 20 && brute.Alive) { brute.Fury.Angry = true; if (brute.Fury.State == RaidBots.Rage.Wait) brute.Fury.State = RaidBots.Rage.Hunt; }
+            if (frozen == 0 && looked > 20 && brute.Alive && brute.Fury.State == RaidBots.Rage.Hunt && (brute.Mind.Goal - brute.Body.transform.position).magnitude > 12)
+            {
+                frozen = now; thawedThen = RaidBots.Thawed; frozenAt = brute.Body.transform.position;
+                // He waits in the doorway of a locked door that he is nowhere near.
+                var far = FindObjectsByType<NavMeshLinkExtension>(FindObjectsSortMode.None).Where(l => l.type == NavMeshLinkExtension.NavMeshLinkType.Door && RaidBots.doorOf(l) && RaidBots.doorOf(l).IsLocked)
+                    .OrderByDescending(l => (l.transform.position - frozenAt).sqrMagnitude).FirstOrDefault();
+                var stuckLegs = brute.Body.brain.Locomotor;
+                if (far) { AccessTools.PropertySetter(typeof(SosigLocomotor), "OnNavMeshLinkExt").Invoke(stuckLegs, new object[] { far }); AccessTools.PropertySetter(typeof(SosigLocomotor), "IsOnNavMeshLink").Invoke(stuckLegs, new object[] { true }); }
+                else Debug.Log("[BossTrial] FAIL no locked door");
+                stuckLegs.nav.ResetPath(); stuckLegs.nav.isStopped = true;
+                Debug.Log("[BossTrial]   The Berserker is frozen.");
+            }
+            if (frozen > 0 && !thawSaid && now > frozen + 8)
+            {
+                thawSaid = true;
+                float went = (brute.Body.transform.position - frozenAt).magnitude;
+                Debug.Log($"[BossTrial] {(went > 3 && RaidBots.Thawed > thawedThen ? "PASS" : "FAIL")} the frozen Berserker went {went:F0} m in 8 seconds, freed {RaidBots.Thawed - thawedThen} times");
+            }
+            if (now < crewEnd) return;
+            if (!thawSaid) Debug.Log("[BossTrial] FAIL the Berserker was never frozen");
+            End($"{(near >= looked * .85f && moved > 2 ? "PASS" : "FAIL")} the Sniper was with the Stalker {near * 100 / looked}% of the time, at most {farthest:F0} m away, {sniper.Scope.Shots} shots, {moved} places");
+        }
+
         private void Trial()
         {
             var one = Singleton<Player>.I;
+            if (step == 60) { Together(one); return; }
             if (step >= 40)
             {
                 one.invincible = true;
@@ -109,6 +173,7 @@ namespace RetubedBosses
                     if (NavMesh.SamplePosition(brute + Quaternion.Euler(0, i * 15, 0) * Vector3.forward * (8 - i / 4f), out var floor, 1.5f, NavMesh.AllAreas))
                     { one.Teleport(floor.position + Vector3.up * .05f, Vector3.ProjectOnPlane(brute - floor.position, Vector3.up)); break; }
                 if (kit) { blades = RunSquads.Bots.SelectMany(b => b.Members).Where(m => m.Temper.Blade != null).ToArray(); step = 40; at = Time.unscaledTime + 1; return; }
+                if (together) { step = 60; return; }
                 if (team) { step = 30; at = Time.unscaledTime + 1; return; }
                 foreach (var other in RunSquads.Bots.SelectMany(b => b.Members)) if (other.Body && other.Alive && other != Brute) try { other.Body.body.Die(default); } catch (NullReferenceException) { }
                 homes = RunSquads.Bots.Where(b => b.Squad != RaidBots.Kind.Stalker).SelectMany(b => b.Members).Where(m => m.Body).Select(m => m.Body.transform.position).ToArray();
