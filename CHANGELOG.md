@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.5
+
+- **Every boss is as tough as the Warehouse boss.** They have 150 health instead of 100, take half damage from hits and bleed 40% slower.
+- **They shoot better.** Their bullets stray half as far, so they are more dangerous from a distance. They also react and take aim faster up close.
+- The Berserker has 300 health instead of 200, with the same half damage and slow bleeding. His chest armor is lighter, so pistols do more against him.
+
 ## 1.4.4
 
 - The Berserker has 200 health instead of 180.
