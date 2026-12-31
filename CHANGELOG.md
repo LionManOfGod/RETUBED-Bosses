@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.4
+
+- **Thrown bodies stay inside the walls.** An enemy the Berserker sends flying can no longer end up behind a wall or under the floor.
+
 ## 1.5.3
 
 - **His body slam explodes.** A flash, flying debris, a cloud of dust and a very deep thud. The explosion itself does no damage.
