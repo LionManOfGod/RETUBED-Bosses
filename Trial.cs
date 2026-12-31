@@ -121,6 +121,7 @@ namespace RetubedBosses
             Debug.Log("[BossTrial] pictures in " + Application.persistentDataPath);
             Say(bot.Body.body.FullyInControl, "he is up again after the stun");
             float drift = Vector3.ProjectOnPlane(bot.Body.body.CoreLink.transform.position - bot.Fury.To, Vector3.up).magnitude;
+            Say(SlamBoom.Shown != "", $"exploded: {SlamBoom.Shown}, {SlamBoom.Booms}");
             Say(drift < 1.6f, $"he lay {drift:F1} m from where he came down");
             // Once more, and the player walks on at 2.5 m/s, slower than anybody runs.
             Vector3 start = rim - way * 5, walk = default; float room = 0;
