@@ -65,6 +65,62 @@ namespace RetubedBosses
         }
         private static void Say(bool good, string what) => Debug.Log($"[BossTrial] {(good ? "PASS" : "FAIL")} {what}");
 
+        // The Berserker's way back out of the abyss, as single pictures of a film.
+        private readonly bool film = Environment.GetEnvironmentVariable("BOSSES_TRIAL_FILM") == "1";
+        private System.Collections.IEnumerator Film(Player one)
+        {
+            one.invincible = true;
+            Say(one.Head.position.y - one.Playspace.position.y is > 1.8f and < 1.86f, $"the headset is {one.Head.position.y - one.Playspace.position.y:F2} m up");
+            var bot = Brute;
+            foreach (var other in RunSquads.Bots.SelectMany(b => b.Members).ToArray()) if (other != bot && other.Alive && other.Body) other.Body.gameObject.SetActive(false);
+            var all = NavMesh.CalculateTriangulation().vertices;
+            Vector3 rim = default, way = default, eye = default; bool found = false;
+            for (int i = 0; i < 20000 && !found; i++)
+            {
+                if (!NavMesh.FindClosestEdge(all[places.Next(all.Length)], out var edge, NavMesh.AllAreas)) continue;
+                way = -Vector3.ProjectOnPlane(edge.normal, Vector3.up).normalized; rim = edge.position;
+                if (way == Vector3.zero || Physics.Raycast(rim + way * 2.2f + Vector3.up * 1.4f, Vector3.down, 40, ~0, QueryTriggerInteraction.Ignore) || Physics.Raycast(rim + Vector3.up * 1.4f - way, way, 5, ~0, QueryTriggerInteraction.Ignore)
+                    || Physics.Raycast(rim + Vector3.up, Vector3.up, 6.5f, ~0, QueryTriggerInteraction.Ignore) || NavMesh.Raycast(rim - way * .5f, rim - way * 5, out _, NavMesh.AllAreas)) continue;
+                foreach (int s in new[] { 1, -1 })
+                {
+                    eye = rim + Vector3.Cross(Vector3.up, way) * s * 4.5f - way * 2f + Vector3.up * 2.2f;
+                    if (Physics.CheckSphere(eye, .3f) || Physics.Linecast(eye, rim + way * 1.5f + Vector3.up * 4) || Physics.Linecast(eye, rim + way * 1.5f) || Physics.Linecast(eye, rim - way * 3 + Vector3.up) || Physics.SphereCast(eye, .6f, rim + way * 1.5f + Vector3.up * 2 - eye, out _, 5) || Physics.Linecast(eye, rim - way * 5 + Vector3.up * 1.2f) || Physics.CheckSphere(rim - way * 2.5f + (eye - rim) * .3f + Vector3.up * 1.2f, 1) || Physics.SphereCast(eye, .6f, rim - way + Vector3.up - eye, out _, 4)
+                        // Something to see behind him.
+                        || new[] { 0f, 1.5f, 3f, 5f }.Any(h => !Physics.Raycast(eye, rim + way * 1.5f + Vector3.up * h - eye, 25))) continue;
+                    found = true; break;
+                }
+            }
+            if (!found) { End("FAIL no edge to film"); yield break; }
+            one.Teleport(rim - way * 5 + Vector3.up * .05f, way);
+            bot.Body.gameObject.SetActive(true);
+            yield return new WaitForSeconds(1);
+            bot.Body.brain.Locomotor.nav.Warp(rim - way * 1);
+            bot.Body.body.Teleport(bot.Body.body.CoreLink.transform.position, rim - way + Vector3.up);
+            yield return new WaitForSeconds(1.2f);
+            var cam = new GameObject("Trial eye").AddComponent<Camera>();
+            cam.CopyFrom(Camera.main); cam.stereoTargetEye = StereoTargetEyeMask.None; cam.fieldOfView = 55; cam.nearClipPlane = .05f; cam.cullingMask = ~0; cam.enabled = false;
+            cam.transform.position = eye; cam.transform.LookAt(rim + Vector3.up * 1.8f);
+            var lamp = new GameObject("Trial lamp").AddComponent<Light>(); lamp.type = LightType.Point; lamp.range = 9; lamp.intensity = 5;
+            var looks = rim + Vector3.up * 1.5f;
+            var roll = new RenderTexture(640, 480, 24); cam.targetTexture = roll; var shot = new Texture2D(640, 480, TextureFormat.RGB24, false);
+            Time.captureFramerate = 25;
+            bot.Fury.Safe = rim - way * 1.2f;
+            bot.Body.transform.position = rim - way;
+            bot.Mates.TrialReturn(bot);
+            for (int n = 0; n < 85; n++)
+            {
+                yield return new WaitForEndOfFrame();
+                foreach (var skin in bot.Body.GetComponentsInChildren<SosigSkinner>(true)) { skin.GetComponent<Renderer>().forceRenderingOff = false; AccessTools.Method(typeof(SosigSkinner), "LateUpdate").Invoke(skin, null); }
+                var core = bot.Body.body.CoreLink.transform.position;
+                looks = Vector3.Lerp(looks, new Vector3(core.x, Mathf.Max(core.y, rim.y - .5f), core.z), .25f);
+                cam.transform.LookAt(looks); lamp.transform.position = core + (eye - core).normalized * 1.8f + Vector3.up;
+                cam.Render(); RenderTexture.active = roll; shot.ReadPixels(new Rect(0, 0, 640, 480), 0, 0); shot.Apply(); RenderTexture.active = null;
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(Application.persistentDataPath, "..", $"spin{n:D3}.png"), shot.EncodeToPNG());
+            }
+            Debug.Log("[BossTrial] pictures in " + Application.persistentDataPath);
+            End("PASS filmed");
+        }
+
         // The Stalker, the Sniper and the Berserker step aside when a gun points at them, and never in a charge or a shot.
         private readonly bool steps = Environment.GetEnvironmentVariable("BOSSES_TRIAL_DODGE") == "1";
         private System.Collections.IEnumerator Steps(Player one)
@@ -502,6 +558,7 @@ namespace RetubedBosses
                 for (int i = 0; i < 24; i++)
                     if (NavMesh.SamplePosition(brute + Quaternion.Euler(0, i * 15, 0) * Vector3.forward * (8 - i / 4f), out var floor, 1.5f, NavMesh.AllAreas))
                     { one.Teleport(floor.position + Vector3.up * .05f, Vector3.ProjectOnPlane(brute - floor.position, Vector3.up)); break; }
+                if (film) { step = 70; StartCoroutine(Film(one)); return; }
                 if (steps) { step = 70; StartCoroutine(Steps(one)); return; }
                 if (fresh) { step = 70; StartCoroutine(Newest(one)); return; }
                 if (kit) { blades = RunSquads.Bots.SelectMany(b => b.Members).Where(m => m.Temper.Blade != null).ToArray(); step = 40; at = Time.unscaledTime + 1; return; }

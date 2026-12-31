@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.1
+
+- **The Berserker stays in one piece** when he comes back out of the abyss. His helmet, backpack and body came apart in the air.
+
 ## 1.5.0
 
 - **The bosses hear you.** Every squad that is awake and hears your shots comes to look, from up to 220 meters. Breakers sprint. A silenced gun carries much less far. When an alarm goes off, every boss runs to it.
