@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.0
+
+- **The bosses hear you.** Every squad that is awake and hears your shots comes to look, from up to 220 meters. Breakers sprint. A silenced gun carries much less far. When an alarm goes off, every boss runs to it.
+- **The Stalker and his crew have to find you.** They search the rooms like the others. After the Stalker sees you he knows where you are for 30 seconds, but he tells his friends only while he can see you. The Berserker searches on his own and comes when he, the Stalker or the Sniper sees you. They used to know from the start.
+- **No more seeing through closed doors.** Bosses can't see you through them, and stop shooting at a door two seconds after they lost sight of you.
+- **The Berserker hits harder and more often.** He can strike every 0.3 seconds with twice the force. Punch 20 damage, charge 30, jump 30, launch 50. All his blows have a new deep sound.
+- **He jumps at you** when you stand where he can't reach you.
+- **His charge ends only at something solid.** He runs over players and goes over railings and edges. Every stun lasts 3.5 seconds. If he falls into the abyss he comes back up spinning (20 damage) and slams the ground, which throws you far but doesn't hurt.
+- **Bosses can't take a gun out of your hands** any more. Your holsters are still fair game.
+- **His fighting lines are no longer cut off by pain.** Losing a limb interrupts any boss.
+
 ## 1.4.6
 
 - **The Stalker, the Sniper and the Berserker dodge.** Point a gun at one of them and he may jump aside, as the other squads already do. The Berserker does it only now and then and never in a charge. The Sniper stands still while he lines up a shot.

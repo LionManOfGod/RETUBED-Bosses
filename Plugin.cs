@@ -10,7 +10,7 @@ using UnityEngine;
 namespace RetubedBosses
 {
     // The five squads of the co-op mod in the game's own levels, for one player.
-    [BepInPlugin("lionmanofgod.bosses", "Bosses", "1.4.6")]
+    [BepInPlugin("lionmanofgod.bosses", "Bosses", "1.5.0")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private const string Coop = "lionmanofgod.coop";
@@ -117,14 +117,11 @@ namespace RetubedBosses
             var source = by.GetDamageSource();
             source.weaponName = RaidBots.WeaponOf(by);
             var box = (PlayerHitbox)AccessTools.Field(typeof(Player), "_hitboxTorso").GetValue(one);
-            box.MeleeHit(new DamageSummary { amount = damage / Mathf.Max(.01f, RemoteTarget.NativeScale), position = at, direction = push, source = source, collider = box.Collider });
-            // Off their feet and away, however fast they already go that way.
-            push = Vector3.ClampMagnitude(push, 12);
-            var walks = one.CharacterController;
-            float already = Vector3.Dot(walks.Velocity + me.thrown, push.normalized);
-            me.thrown += push.normalized * Mathf.Max(0, push.magnitude - Mathf.Max(0, already));
-            walks.Motor.ForceUnground(.1f);
-            Thuds.Thud(at, damage * 2.4f, RaidBots.SoundOf(by));
+            if (damage > 0) box.MeleeHit(new DamageSummary { amount = damage / Mathf.Max(.01f, RemoteTarget.NativeScale), position = at, direction = push, source = source, collider = box.Collider });
+            // Off their feet and away. As hard as it comes, on top of how fast they already go.
+            me.thrown += push;
+            one.CharacterController.Motor.ForceUnground(.1f);
+            if (RaidBots.SoundOf(by) >= 4) Thuds.Thud(at, damage * 2.4f, RaidBots.SoundOf(by));
         }
 
         private static void AfterVelocity(RaycastCharacterController __instance, ref Vector3 currentVelocity)

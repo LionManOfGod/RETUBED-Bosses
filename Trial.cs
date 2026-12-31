@@ -99,6 +99,8 @@ namespace RetubedBosses
                     while (Time.unscaledTime < end && bot.Alive)
                     {
                         Alone(bot.Body);
+                        // They know where I am.
+                        foreach (var prey in RaidBots.Preys()) squad.TrialSpot(prey.Id);
                         var chest = bot.Body.body.CoreLink.transform.position;
                         bool open = Open(one.Head.position, chest); float away = (chest - one.Head.position).magnitude;
                         lost = open && away > 4 ? 0 : lost + Time.unscaledDeltaTime;
@@ -138,11 +140,98 @@ namespace RetubedBosses
                     if (hunted) Say(moving > 0 && low is > 4.5f and < 5.3f, $"the Stalker, behind a player who looks away: {moving} shots while he sneaks, {low:F1} m/s");
                     Say(points ? done.Count > 0 && most > .5f && !done.Any(d => d.Contains("Charge") || d.Contains("Torpedo") || d.Contains("aims") || d.Contains("Follow")) : done.Count == 0, what);
                 }
+            // Up on a block that he cannot walk onto, he has to jump.
+            foreach (var bot in RunSquads.Bots.SelectMany(b => b.Members).Where(m => m.Alive && m.Fury != null).ToArray())
+                foreach (float high in new[] { 1.1f, 2.2f })
+                {
+                    bot.Body.gameObject.SetActive(true);
+                    GameObject block = null;
+                    var by = bot.Body.transform.position;
+                    for (int i = 0; i < 200 && !block; i++)
+                    {
+                        if (!NavMesh.SamplePosition(by + Quaternion.Euler(0, places.Next(360), 0) * Vector3.forward * Mathf.Lerp(3, 9, (float)places.NextDouble()), out var spot, 1, NavMesh.AllAreas) || Physics.CheckBox(spot.position + Vector3.up * (high / 2 + 1.3f), new Vector3(.5f, high / 2 + .9f, .5f)) || !Open(spot.position + Vector3.up * 1.2f, by + Vector3.up * 1.2f)) continue;
+                        block = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                        block.transform.position = spot.position + Vector3.up * high / 2;
+                        block.transform.localScale = new Vector3(.9f, high, .9f);
+                    }
+                    if (!block) { Say(false, "no place for a block"); continue; }
+                    int jumps = RaidBots.Leaps, hits = RaidBots.LeapHits;
+                    float since = Time.unscaledTime;
+                    while (Time.unscaledTime < since + 25 && RaidBots.LeapHits == hits && bot.Alive)
+                    {
+                        Alone(bot.Body);
+                        foreach (var prey in RaidBots.Preys()) bot.Mates.TrialSpot(prey.Id);
+                        one.Teleport(block.transform.position + Vector3.up * (high / 2 + .02f), Vector3.ProjectOnPlane(bot.Body.transform.position - block.transform.position, Vector3.up));
+                        yield return null;
+                    }
+                    Say(RaidBots.LeapHits > hits, $"the Berserker and a player {high:F1} m up: {RaidBots.Leaps - jumps} jumps, {RaidBots.LeapHits - hits} hits after {Time.unscaledTime - since:F1} s, eyes {one.Head.position.y - block.transform.position.y - high / 2:F2} m above the block");
+                    UnityEngine.Object.Destroy(block);
+                    yield return new WaitForSeconds(4);
+                }
+            // At a railing or an edge with a drop behind it, and back up when it was deep.
+            foreach (var pack in RunSquads.Bots.ToArray())
+                foreach (var bot in pack.Members.Where(m => m.Alive && m.Fury != null).ToArray())
+                {
+                    var f = bot.Fury;
+                    var edges = new System.Collections.Generic.List<(Vector3 From, Vector3 Way, float Deep, bool Rail)>();
+                    var all = NavMesh.CalculateTriangulation().vertices;
+                    for (int i = 0; i < 6000 && edges.Count < 40 && all.Length > 0; i++)
+                    {
+                        if (!NavMesh.FindClosestEdge(all[places.Next(all.Length)] + new Vector3((float)places.NextDouble() - .5f, 0, (float)places.NextDouble() - .5f), out var rim, NavMesh.AllAreas)) continue;
+                        var way = -Vector3.ProjectOnPlane(rim.normal, Vector3.up).normalized;
+                        if (way == Vector3.zero || !NavMesh.SamplePosition(rim.position - way * 6, out var from, .5f, NavMesh.AllAreas) || NavMesh.Raycast(from.position, rim.position - way * .4f, out _, NavMesh.AllAreas)) continue;
+                        if (Physics.Raycast(rim.position + Vector3.up * 1.45f - way, way, 4, ~0, QueryTriggerInteraction.Ignore)) continue;
+                        bool ground = Physics.Raycast(rim.position + way * 2.2f + Vector3.up * 1.4f, Vector3.down, out var below, 60, ~0, QueryTriggerInteraction.Ignore);
+                        float deep = ground ? rim.position.y - below.point.y : 99;
+                        if (deep < 2 || edges.Any(e => (e.From - from.position).sqrMagnitude < 9)) continue;
+                        edges.Add((from.position, way, deep, Physics.Raycast(rim.position + Vector3.up * .7f - way, way, 4, ~0, QueryTriggerInteraction.Ignore)));
+                    }
+                    Debug.Log($"[BossTrial] edges: {edges.Count}, with a railing {edges.Count(e => e.Rail)}, deeper than 6 m {edges.Count(e => e.Deep > 6)}");
+                    foreach (var (from, way, deep, rail) in edges.Where(e => e.Rail).OrderByDescending(e => e.Deep).Take(2).Concat(edges.Where(e => !e.Rail).OrderByDescending(e => e.Deep).Take(1))
+                        .Concat(edges.Where(e => !e.Rail).OrderByDescending(e => e.Deep).Skip(1).Take(2).Select(e => (e.From, e.Way, e.Deep, true))).ToArray())
+                    {
+                        Say(bot.Alive, "the Berserker lives");
+                        if (!bot.Alive) break;
+                        // Few levels have one where I need it.
+                        GameObject bar = null;
+                        if (rail && !Physics.Raycast(from + Vector3.up * .7f, way, 8, ~0, QueryTriggerInteraction.Ignore))
+                        {
+                            bar = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                            bar.name = "Trial railing";
+                            bar.transform.SetPositionAndRotation(from + way * 6 + Vector3.up * .5f, Quaternion.LookRotation(way));
+                            bar.transform.localScale = new Vector3(4, 1, .08f);
+                        }
+                        bot.Body.gameObject.SetActive(true);
+                        one.Teleport(from - way * 2, way);
+                        yield return new WaitForSeconds(1);
+                        bot.Body.brain.Locomotor.nav.Warp(from);
+                        bot.Body.body.Teleport(bot.Body.body.CoreLink.transform.position, from + Vector3.up);
+                        yield return new WaitForSeconds(.5f);
+                        int over = RaidBots.Tumbles, rises = RaidBots.Rises, slams = RaidBots.Slams, hits = RaidBots.SlamHits + RaidBots.SpinHits;
+                        float health = one.CurrentHealth;
+                        float full = bot.Body.body.Mustard, since = Time.unscaledTime, low = 99, fell = -1, up = -1;
+                        one.SetHealth(one.MaxHealth);
+                        pack.TrialCharge(bot, way);
+                        while (Time.unscaledTime < since + 16 && bot.Alive)
+                        {
+                            Alone(bot.Body);
+                            if (RaidBots.Tumbles > over && fell < 0) fell = Time.unscaledTime;
+                            low = Mathf.Min(low, bot.Body.body.CoreLink.transform.position.y - from.y);
+                            if (fell > 0 && bot.Body.body.FullyInControl && Time.unscaledTime > f.StunnedUntil - Time.timeSinceLevelLoad + Time.unscaledTime) { up = Time.unscaledTime - fell; break; }
+                            yield return null;
+                        }
+                        bool came = RaidBots.Slams > slams;
+                        Say(fell > 0 && bot.Alive && up > 0 && RaidBots.Rises - rises < 2 && (low > -6 ? up >= 3.4f : came), $"the Berserker at {(rail ? "a railing" : "an edge")} {deep:F0} m high: over={RaidBots.Tumbles - over} lowest {low:F1} m, back={RaidBots.Rises - rises} slams={RaidBots.Slams - slams} thrown={RaidBots.SlamHits + RaidBots.SpinHits - hits} spun={RaidBots.SpinHits} health of the player {health:F0} to {one.CurrentHealth:F0}, up again after {up:F1} s, health {full:F0} to {bot.Body.body.Mustard:F0}, state {f.State}");
+                        yield return new WaitForSeconds(2);
+                        if (bar) Destroy(bar);
+                    }
+                }
             // How fast the Timmies really fire, near and far.
             foreach (var bot in RunSquads.Bots.First(b => b.Squad == RaidBots.Kind.Timmy).Members.ToArray())
             {
                 if (!bot.Alive || !bot.Held) { Say(false, bot.Name + " has no gun"); continue; }
                 bot.Body.gameObject.SetActive(true);
+                one.SetHealth(one.MaxHealth);
                 var times = new List<float>(); int left = bot.Held.Gun.RoundsLeft; float shotAt = -1, end = Time.unscaledTime + 25, lost = 99, far = 0;
                 while (Time.unscaledTime < end && bot.Alive)
                 {
@@ -430,7 +519,7 @@ namespace RetubedBosses
             {
                 slowest = Mathf.Max(slowest, one.CharacterController.Velocity.magnitude);
                 if (one.CurrentHealth >= health || slowest < 5) return;
-                Debug.Log($"[BossTrial] PASS hurt from {health} to {one.CurrentHealth}, thrown at {slowest:F1} m/s, {BotVoice.Said} lines said");
+                Debug.Log($"[BossTrial] PASS hurt from {health} to {one.CurrentHealth}, thrown at {slowest:F1} m/s, {HeavySteps.Thwacks} heavy hits heard, {BotVoice.Said} lines said");
                 step = 3;
                 Picture("berserker");
                 Brute.Body.body.Concuss(8);
