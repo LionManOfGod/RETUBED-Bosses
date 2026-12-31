@@ -107,17 +107,45 @@ namespace RetubedBosses
             bot.Fury.Safe = rim - way * 1.2f;
             bot.Body.transform.position = rim - way;
             bot.Mates.TrialReturn(bot);
-            for (int n = 0; n < 85; n++)
+            for (int n = 0; n < 235; n++)
             {
                 yield return new WaitForEndOfFrame();
                 foreach (var skin in bot.Body.GetComponentsInChildren<SosigSkinner>(true)) { skin.GetComponent<Renderer>().forceRenderingOff = false; AccessTools.Method(typeof(SosigSkinner), "LateUpdate").Invoke(skin, null); }
                 var core = bot.Body.body.CoreLink.transform.position;
+                if (n % 30 == 0) Debug.Log($"[BossTrial] frame {n}: core {core - rim} root {bot.Body.transform.position - rim} state {bot.Body.body.BodyState} speed {bot.Body.body.CoreLink.rigidbody.velocity.magnitude:F1} still {bot.Body.body.CoreLink.rigidbody.isKinematic} aims {bot.Fury.To - rim} player {one.Head.position - rim}");
                 looks = Vector3.Lerp(looks, new Vector3(core.x, Mathf.Max(core.y, rim.y - .5f), core.z), .25f);
                 cam.transform.LookAt(looks); lamp.transform.position = core + (eye - core).normalized * 1.8f + Vector3.up;
                 cam.Render(); RenderTexture.active = roll; shot.ReadPixels(new Rect(0, 0, 640, 480), 0, 0); shot.Apply(); RenderTexture.active = null;
                 System.IO.File.WriteAllBytes(System.IO.Path.Combine(Application.persistentDataPath, "..", $"spin{n:D3}.png"), shot.EncodeToPNG());
             }
             Debug.Log("[BossTrial] pictures in " + Application.persistentDataPath);
+            Say(bot.Body.body.FullyInControl, "he is up again after the stun");
+            float drift = Vector3.ProjectOnPlane(bot.Body.body.CoreLink.transform.position - bot.Fury.To, Vector3.up).magnitude;
+            Say(drift < 1.6f, $"he lay {drift:F1} m from where he came down");
+            // Once more, and the player walks on at 2.5 m/s, slower than anybody runs.
+            Vector3 start = rim - way * 5, walk = default; float room = 0;
+            for (int i = 0; i < 36; i++)
+            {
+                var to = Quaternion.Euler(0, i * 10, 0) * way;
+                float free = NavMesh.Raycast(start, start + to * 14, out var stop, NavMesh.AllAreas) ? stop.distance : 14;
+                if (free > room) { room = free; walk = to; }
+            }
+            // No punch in between, or he aims at where the punch threw the player.
+            bot.Fury.StunnedUntil = Time.timeSinceLevelLoad + 3;
+            yield return new WaitForSeconds(1.5f);
+            one.Teleport(start + Vector3.up * .05f, walk);
+            yield return new WaitForSeconds(.5f);
+            bot.Fury.Safe = rim - way * 1.2f;
+            int slams = RaidBots.Slams, met = RaidBots.SlamHits + RaidBots.SpinHits;
+            float went = 0, rose = Time.timeSinceLevelLoad;
+            bot.Mates.TrialReturn(bot);
+            while (RaidBots.Slams == slams && Time.timeSinceLevelLoad < rose + 9)
+            {
+                if (Time.timeSinceLevelLoad > rose + 1.45f && went < room - 1) { went += 2.5f * Time.deltaTime; one.Teleport(start + walk * went + Vector3.up * .05f, walk); }
+                if (Time.frameCount % 30 == 0) Debug.Log($"[BossTrial] walk {Time.timeSinceLevelLoad - rose:F2}: player {one.Head.position - rim} aims {bot.Fury.To - rim}");
+                yield return null;
+            }
+            Say(RaidBots.Slams > slams && RaidBots.SlamHits + RaidBots.SpinHits == met, $"a player who walked {went:F1} m of {room:F1} was not hit, slam after {Time.timeSinceLevelLoad - rose:F1} s");
             End("PASS filmed");
         }
 

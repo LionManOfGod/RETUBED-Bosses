@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.2
+
+- **The Berserker aims his body slam.** Out of the abyss he spins at the top, picks the spot where you stand and waits two seconds. Then he comes down on it. Keep moving and he misses. Afterwards he lies stunned for 3.5 seconds.
+
 ## 1.5.1
 
 - **The Berserker stays in one piece** when he comes back out of the abyss. His helmet, backpack and body came apart in the air.
