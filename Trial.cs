@@ -65,6 +65,115 @@ namespace RetubedBosses
         }
         private static void Say(bool good, string what) => Debug.Log($"[BossTrial] {(good ? "PASS" : "FAIL")} {what}");
 
+        // The Stalker, the Sniper and the Berserker step aside when a gun points at them, and never in a charge or a shot.
+        private readonly bool steps = Environment.GetEnvironmentVariable("BOSSES_TRIAL_DODGE") == "1";
+        private System.Collections.IEnumerator Steps(Player one)
+        {
+            one.invincible = true;
+            Say(one.Head.position.y - one.Playspace.position.y is > 1.8f and < 1.86f, $"the headset is {one.Head.position.y - one.Playspace.position.y:F2} m up");
+            foreach (var h in new[] { one.LeftInteractionHand, one.RightInteractionHand })
+                foreach (var (name, count) in new[] { ("velocitySamples", h.velocityEstimator.velocityAverageFrames), ("angularVelocitySamples", h.velocityEstimator.angularVelocityAverageFrames) })
+                { var field = AccessTools.Field(typeof(VelocityEstimator), name); if (field.GetValue(h.velocityEstimator) == null) field.SetValue(h.velocityEstimator, new Vector3[count]); }
+            var fx = Singleton<AIManager>.I.StatEffects;
+            foreach (var (n, c) in new[] { ("worst aim", fx.aimMinPrecision), ("best aim", fx.aimMaxPrecision), ("steadies", fx.aimImprovementSpeed), ("loses", fx.aimDeterioration), ("delay", fx.reactionDelayReflex), ("handling", fx.gunHandlingSpeed), ("dodge", fx.dodgeAmount), ("speed", fx.movementSpeed) })
+                Debug.Log($"[BossTrial] curve {n}: {string.Join(" ", Enumerable.Range(0, 12).Select(i => c.Get(i).ToString("F3")))}");
+            foreach (var n in new[] { "aimNoiseFrequency", "aimSpeed" }) Debug.Log($"[BossTrial] curve {n}: {AccessTools.Field(typeof(SosigHands), n)?.GetValue(RunSquads.Bots[0].Members[0].Body.hands)}");
+            var hand = one.RightInteractionHand;
+            var def = ItemDb.GetAllItems().Concat(ContentLoadManager.GetAssetsOfType<ItemDef>()).First(i => i && i.name.Contains("M1911A1") && i.HasProperty<ItemFirearmDef>());
+            var item = Items.SpawnItem(def, hand.transform.position, Quaternion.identity);
+            yield return new WaitForSecondsRealtime(.5f);
+            var gun = item.GetComponentInChildren<FirearmBase>();
+            hand.ForceGrab(item.GetComponent<Interactable>());
+            yield return new WaitForSecondsRealtime(1);
+            Say(hand.IsHoldingSomething, "a gun is in the hand: " + def.name);
+            var squad = RunSquads.Bots.First(b => b.Squad == RaidBots.Kind.Stalker);
+            var done = new List<string>(); RaidBots.Bot who = null; Vector3 last = default, began = default, dir = default; float until = 0, most = 0;
+            RaidBots.Stepped = (bot, doing) => { if (bot != who) return; done.Add(doing + (bot.Fury != null ? "/" + bot.Fury.State : "")); began = bot.Body.transform.position; until = Time.timeSinceLevelLoad + .5f; dir = Vector3.Cross(Vector3.up, Vector3.ProjectOnPlane(one.Head.position - began, Vector3.up).normalized); };
+            bool Open(Vector3 a, Vector3 b) => !Physics.Raycast(a, b - a, (b - a).magnitude - .6f, LayerMask.GetMask("Default", "Environment"), QueryTriggerInteraction.Ignore) && !Singleton<AIManager>.I.EnvironmentLineCast(a, b);
+            foreach (var bot in squad.Members.ToArray())
+                foreach (bool points in new[] { true, false })
+                {
+                    if (!bot.Alive) { Say(false, bot.Name + " is dead"); continue; }
+                    who = bot; done.Clear(); most = 0; int seen = 0, aimedAt = 0, frames = 0; float fast = 0, low = 0, spotted = -1, reacts = -1; var before = bot.Body.transform.position; bool fled = true; float markAt = 0; bool bent = false; Vector3 mark = default; int moving = 0, shotsBefore = bot.Mind.Sprayed, back = bot.Mind.Covered; float lost = 99, close = 0; string states = "";
+                    bool hunted = !points && bot.Fury == null && bot.Scope == null; RaidBots.KnifeOdds = 0; float end = Time.unscaledTime + (points ? 35 : hunted ? 70 : 15);
+                    while (Time.unscaledTime < end && bot.Alive)
+                    {
+                        Alone(bot.Body);
+                        var chest = bot.Body.body.CoreLink.transform.position;
+                        bool open = Open(one.Head.position, chest); float away = (chest - one.Head.position).magnitude;
+                        lost = open && away > 4 ? 0 : lost + Time.unscaledDeltaTime;
+                        if (lost > (hunted ? 12 : 1))
+                        {
+                            lost = 0;
+                            for (int i = 0; i < 80; i++)
+                            {
+                                var want = bot.Body.transform.position + Quaternion.Euler(0, places.Next(360), 0) * Vector3.forward * Mathf.Lerp(6, bot.Scope != null ? 24 : 14, (float)places.NextDouble());
+                                if (!NavMesh.SamplePosition(want, out var spot, 1, NavMesh.AllAreas) || (spot.position - bot.Body.transform.position).magnitude < 5 || !Open(spot.position + Vector3.up * 1.83f, chest)) continue;
+                                one.Teleport(spot.position + Vector3.up * .05f, Vector3.ProjectOnPlane(chest - spot.position, Vector3.up) * (hunted ? -1 : 1)); break;
+                            }
+                        }
+                        // The real gun in the real hand. It points at him, or straight up behind the player.
+                        var muzzle = gun.GetBarrel(0).muzzle;
+                        var aim = points ? chest - muzzle.position : Vector3.up * 2 - Vector3.ProjectOnPlane(chest - muzzle.position, Vector3.up).normalized;
+                        var turn = Quaternion.FromToRotation(muzzle.forward, aim) * item.transform.rotation;
+                        item.transform.rotation = turn; if (item.TryGetComponent<Rigidbody>(out var rb)) rb.rotation = turn;
+                        var arms = AISystem.EM.GetComponentData<ArmedComp>(one.AIEntity);
+                        frames++; if (open) seen++; if (arms.IsAimingFirearmAt(chest, 45)) aimedAt++;
+                        string state = bot.Fury != null ? bot.Fury.State.ToString() : bot.Scope != null ? bot.Scope.Why : squad.Hunting.ToString();
+                        if (state != null && !states.Contains(state)) states += state + " ";
+                        var place = bot.Body.transform.position; if (Time.deltaTime > 0 && Time.timeSinceLevelLoad > until && (place - before).magnitude < 1) { // Ground covered in half a second, in one posture and with no jump in between.
+                            if (bot.Mind.Crouch != bent || (place - before).magnitude > .6f || Time.timeSinceLevelLoad < until) { markAt = 0; bent = bot.Mind.Crouch; }
+                            if (markAt == 0) { markAt = Time.timeSinceLevelLoad; mark = place; }
+                            else if (Time.timeSinceLevelLoad > markAt + .5f) { float v = (place - mark).magnitude / (Time.timeSinceLevelLoad - markAt); if (bent && bot.Body.body.BodyPose == SosigBody.EBodyPose.Crouching) low = Mathf.Max(low, v); fast = Mathf.Max(fast, v); markAt = 0; } } before = place; if (bot.Mind.Spray != null && bot.Mind.Crouch && bot.Mind.Sprayed > shotsBefore && bot.Body.brain.Locomotor.nav.velocity.magnitude > 2) moving++; shotsBefore = bot.Mind.Sprayed;
+                        if (bot.Fury == null && bot.Scope == null)
+                        {
+                            bool flees = squad.Hunting == RaidBots.Hunt.Flee, looks = away > 6 && Time.timeSinceLevelLoad > bot.SlashAt + 3 && (bool)AccessTools.Method(typeof(RaidBots), "Watches").Invoke(null, new object[] { new RaidBots.Prey { Eye = one.Head.position, Look = one.Head.forward }, bot.Body.body.HeadLink.transform.position });
+                            if (flees && !fled && spotted >= 0) { float took = Time.timeSinceLevelLoad - spotted; reacts = Mathf.Max(reacts, took); Debug.Log($"[BossTrial]   ran {took:F2} s after a look, {away:F0} m away, frame {Time.deltaTime:F3} s"); }
+                            fled = flees; spotted = !flees && looks ? spotted < 0 ? Time.timeSinceLevelLoad : spotted : -1;
+                        }
+                        if (Time.timeSinceLevelLoad < until) most = Mathf.Max(most, Mathf.Abs(Vector3.Dot(bot.Body.transform.position - began, dir)));
+                        yield return null;
+                    }
+                    string what = $"{bot.Name}, gun {(points ? "on him" : "away")}: {done.Count} steps in {(points ? 35 : hunted ? 70 : 15)} s, up to {most:F1} m aside, while: {string.Join(", ", done.GroupBy(d => d).Select(g => g.Key + " x" + g.Count()))}. In sight {100 * seen / Mathf.Max(1, frames)}%, aimed at {100 * aimedAt / Mathf.Max(1, frames)}%, states: {states}fastest {fast:F1} m/s, crouched {low:F1}, of {bot.Body.brain.Locomotor.nav.speed:F1}, {moving} shots while sneaking, {bot.Mind.Covered - back} while running away{(reacts < 0 ? "" : $", ran {reacts:F2} s after being looked at")}";
+                    if (hunted) Say(moving > 0 && low is > 4.5f and < 5.3f, $"the Stalker, behind a player who looks away: {moving} shots while he sneaks, {low:F1} m/s");
+                    Say(points ? done.Count > 0 && most > .5f && !done.Any(d => d.Contains("Charge") || d.Contains("Torpedo") || d.Contains("aims") || d.Contains("Follow")) : done.Count == 0, what);
+                }
+            // How fast the Timmies really fire, near and far.
+            foreach (var bot in RunSquads.Bots.First(b => b.Squad == RaidBots.Kind.Timmy).Members.ToArray())
+            {
+                if (!bot.Alive || !bot.Held) { Say(false, bot.Name + " has no gun"); continue; }
+                bot.Body.gameObject.SetActive(true);
+                var times = new List<float>(); int left = bot.Held.Gun.RoundsLeft; float shotAt = -1, end = Time.unscaledTime + 25, lost = 99, far = 0;
+                while (Time.unscaledTime < end && bot.Alive)
+                {
+                    Alone(bot.Body);
+                    var chest = bot.Body.body.CoreLink.transform.position;
+                    lost = Open(one.Head.position, chest) ? 0 : lost + Time.unscaledDeltaTime;
+                    if (lost > 1.5f)
+                    {
+                        lost = 0;
+                        for (int i = 0; i < 120; i++)
+                        {
+                            if (!NavMesh.SamplePosition(bot.Body.transform.position + Quaternion.Euler(0, places.Next(360), 0) * Vector3.forward * Mathf.Lerp(7, 25, (float)places.NextDouble()), out var spot, 1, NavMesh.AllAreas) || !Open(spot.position + Vector3.up * 1.83f, chest)) continue;
+                            one.Teleport(spot.position + Vector3.up * .05f, Vector3.ProjectOnPlane(chest - spot.position, Vector3.up)); break;
+                        }
+                    }
+                    if (bot.Held && bot.Held.Gun)
+                    {
+                        int now = bot.Held.Gun.RoundsLeft;
+                        if (now < left) { if (shotAt > 0) times.Add(Time.timeSinceLevelLoad - shotAt); shotAt = Time.timeSinceLevelLoad; far = Mathf.Max(far, (chest - one.Head.position).magnitude); }
+                        if (now > left) shotAt = -1;
+                        left = now;
+                    }
+                    yield return null;
+                }
+                times.Sort();
+                float want = bot.Arm.Pulls.x;
+                Say(times.Count > 2 && times[times.Count / 4] < want + .08f, $"{bot.Name} with {bot.Arm.Gun.name}: {times.Count + 1} shots up to {far:F0} m away, {(times.Count == 0 ? 0 : times[0]):F2} s between the fastest, {(times.Count == 0 ? 0 : times[times.Count / 2]):F2} s usually, {want:F2} allowed");
+            }
+            End("PASS done with the steps");
+        }
+
         // 0.49: the Breakers do not mind a guard in the way and kill civilians, the Berserker runs through a guard, and all his lines play.
         private System.Collections.IEnumerator Newest(Player one)
         {
@@ -304,6 +413,7 @@ namespace RetubedBosses
                 for (int i = 0; i < 24; i++)
                     if (NavMesh.SamplePosition(brute + Quaternion.Euler(0, i * 15, 0) * Vector3.forward * (8 - i / 4f), out var floor, 1.5f, NavMesh.AllAreas))
                     { one.Teleport(floor.position + Vector3.up * .05f, Vector3.ProjectOnPlane(brute - floor.position, Vector3.up)); break; }
+                if (steps) { step = 70; StartCoroutine(Steps(one)); return; }
                 if (fresh) { step = 70; StartCoroutine(Newest(one)); return; }
                 if (kit) { blades = RunSquads.Bots.SelectMany(b => b.Members).Where(m => m.Temper.Blade != null).ToArray(); step = 40; at = Time.unscaledTime + 1; return; }
                 if (together) { step = 60; return; }

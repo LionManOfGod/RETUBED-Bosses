@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.6
+
+- **The Stalker, the Sniper and the Berserker dodge.** Point a gun at one of them and he may jump aside, as the other squads already do. The Berserker does it only now and then and never in a charge. The Sniper stands still while he lines up a shot.
+- **The Stalker runs at once, and faster.** He used to need half a second to notice that you look at him. He now runs at 6.75 m/s instead of 5.1, as fast as a player can. He no longer walks: he sneaks at 5 m/s, and keeps coming while he shoots.
+- **The Timmies fire as fast as a quick hand can,** always and from any distance: the pistols every 0.15 to 0.18 seconds, the shotgun every half second. They now have the worst aim there is.
+- **No more shaking hands.** The squads' bullets no longer stray at random. Their aim stats are a little lower instead, so they miss more at first and steady themselves when you stay in their sight. Keep moving.
+
 ## 1.4.5
 
 - **Every boss is as tough as the Warehouse boss.** They have 150 health instead of 100, take half damage from hits and bleed 40% slower.

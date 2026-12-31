@@ -10,7 +10,7 @@ using UnityEngine;
 namespace RetubedBosses
 {
     // The five squads of the co-op mod in the game's own levels, for one player.
-    [BepInPlugin("lionmanofgod.bosses", "Bosses", "1.4.5")]
+    [BepInPlugin("lionmanofgod.bosses", "Bosses", "1.4.6")]
     public sealed partial class Plugin : BaseUnityPlugin
     {
         private const string Coop = "lionmanofgod.coop";
@@ -105,7 +105,7 @@ namespace RetubedBosses
         private static IEnumerable<RaidBots.Prey> Alone()
         {
             var one = Singleton<Player>.I;
-            if (one && one.Head) yield return new RaidBots.Prey { Eye = one.Head.position, Look = one.Head.forward,
+            if (one && one.Head) yield return new RaidBots.Prey { Eye = one.Head.position, Look = one.Head.forward, Body = one.AIEntity,
                 Weak = !one.LeftInteractionHand.IsHoldingSomething && !one.RightInteractionHand.IsHoldingSomething };
         }
 
