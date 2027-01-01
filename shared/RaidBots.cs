@@ -533,6 +533,7 @@ namespace RetubedBosses
         {
             if (!Complete) { Grow(); return; }
             float now = Time.timeSinceLevelLoad;
+            if (Called && Members.Count > 0 && Members.All(m => !m.Alive) && Complete) StopResponding();
             Everybody(now);
             Blades(now);
             if (now < next && !Caught(now)) return;
@@ -541,7 +542,7 @@ namespace RetubedBosses
             var up = Members.Where(m => m.Alive && m.Body.isActiveAndEnabled).ToList();
             if (up.Count == 0)
             {
-                // They sleep far away from everybody. Shots wake the Breakers only, an alarm wakes everybody.
+                // Only selected responders wake at long range.
                 if (Squad == Kind.Breaker && Members.Where(m => m.Alive).ToList() is { Count: > 0 } asleep) Listen(asleep, now);
                 return;
             }
@@ -896,6 +897,7 @@ namespace RetubedBosses
 
         public void Dispose()
         {
+            StopResponding();
             foreach (var bot in Members)
             {
                 bot.Figure?.Dispose();

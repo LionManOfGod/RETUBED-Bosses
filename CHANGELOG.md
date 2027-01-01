@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.6
+
+- Gunshots and alarms share a limit of two responding boss squads per level. An alarm redirects squads already investigating. Other squads can still fight on sight.
+- Fixed a timer that could make squads investigate a sound before hearing one.
+
 ## 1.5.5
 
 - The Berserker wears the guide's trousers with no shirt or body armor. He keeps his helmet, face shield and 300 health.

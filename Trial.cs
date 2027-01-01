@@ -605,6 +605,22 @@ namespace RetubedBosses
                 for (int i = 0; i < 24; i++)
                     if (NavMesh.SamplePosition(brute + Quaternion.Euler(0, i * 15, 0) * Vector3.forward * (8 - i / 4f), out var floor, 1.5f, NavMesh.AllAreas))
                     { one.Teleport(floor.position + Vector3.up * .05f, Vector3.ProjectOnPlane(brute - floor.position, Vector3.up)); break; }
+                if (Environment.GetEnvironmentVariable("BOSSES_TRIAL_CAP") == "1")
+                {
+                    var squads = RunSquads.Bots.ToArray();
+                    var target = one.transform.position;
+                    float height = one.Head.position.y - one.Playspace.position.y;
+                    RaidBots.Dispatch(squads, target);
+                    var sent = squads.Where(s => s.Summoned).ToArray();
+                    if (sent.Length != 2 || squads.Count(s => s.Called) != 2 || Mathf.Abs(height - 1.83f) > .05f)
+                    { End($"FAIL first alarm, summoned {sent.Length}, headset {height:F2}"); return; }
+                    var reserve = squads.First(s => !s.Called);
+                    if (reserve.Summon(target)) { End("FAIL a third squad could respond"); return; }
+                    AccessTools.Field(typeof(RaidBots), "summonsUntil").SetValue(sent[0], Time.timeSinceLevelLoad - 1);
+                    bool replaced = reserve.Summon(target) && !sent[0].Called && sent[1].Called && squads.Count(s => s.Called) == 2;
+                    End($"{(replaced ? "PASS" : "FAIL")} two of {squads.Length} responded, third blocked until expiry, headset {height:F2} m");
+                    return;
+                }
                 if (Environment.GetEnvironmentVariable("BOSSES_TRIAL_OUTFIT") == "1")
                 {
                     float height = one.Head.position.y - one.Playspace.position.y;
