@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.5
+
+- The Berserker wears the guide's trousers with no shirt or body armor. He keeps his helmet, face shield and 300 health.
+- When he climbs back from a pit he aims for ground farther from the edge.
+
 ## 1.5.4
 
 - **Thrown bodies stay inside the walls.** An enemy the Berserker sends flying can no longer end up behind a wall or under the floor.

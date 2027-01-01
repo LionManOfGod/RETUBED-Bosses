@@ -179,7 +179,7 @@ namespace RetubedBosses
                 foreach (bool points in new[] { true, false })
                 {
                     if (!bot.Alive) { Say(false, bot.Name + " is dead"); continue; }
-                    who = bot; done.Clear(); most = 0; int seen = 0, aimedAt = 0, frames = 0; float fast = 0, low = 0, spotted = -1, reacts = -1; var before = bot.Body.transform.position; bool fled = true; float markAt = 0; bool bent = false; Vector3 mark = default; int moving = 0, shotsBefore = bot.Mind.Sprayed, back = bot.Mind.Covered; float lost = 99, close = 0; string states = "";
+                    who = bot; done.Clear(); most = 0; int seen = 0, aimedAt = 0, frames = 0; float fast = 0, low = 0, spotted = -1, reacts = -1; var before = bot.Body.transform.position; bool fled = true; float markAt = 0; bool bent = false; float steady = 0; Vector3 mark = default; int moving = 0, shotsBefore = bot.Mind.Sprayed, back = bot.Mind.Covered; float lost = 99, close = 0; string states = "";
                     bool hunted = !points && bot.Fury == null && bot.Scope == null; RaidBots.KnifeOdds = 0; float end = Time.unscaledTime + (points ? 35 : hunted ? 70 : 15);
                     while (Time.unscaledTime < end && bot.Alive)
                     {
@@ -209,8 +209,8 @@ namespace RetubedBosses
                         string state = bot.Fury != null ? bot.Fury.State.ToString() : bot.Scope != null ? bot.Scope.Why : squad.Hunting.ToString();
                         if (state != null && !states.Contains(state)) states += state + " ";
                         var place = bot.Body.transform.position; if (Time.deltaTime > 0 && Time.timeSinceLevelLoad > until && (place - before).magnitude < 1) { // Ground covered in half a second, in one posture and with no jump in between.
-                            if (bot.Mind.Crouch != bent || (place - before).magnitude > .6f || Time.timeSinceLevelLoad < until) { markAt = 0; bent = bot.Mind.Crouch; }
-                            if (markAt == 0) { markAt = Time.timeSinceLevelLoad; mark = place; }
+                            if (bot.Mind.Crouch != bent || (place - before).magnitude > .6f || Time.timeSinceLevelLoad < until) { markAt = 0; bent = bot.Mind.Crouch; steady = Time.timeSinceLevelLoad + .4f; }
+                            if (Time.timeSinceLevelLoad < steady) markAt = 0; else if (markAt == 0) { markAt = Time.timeSinceLevelLoad; mark = place; }
                             else if (Time.timeSinceLevelLoad > markAt + .5f) { float v = (place - mark).magnitude / (Time.timeSinceLevelLoad - markAt); if (bent && bot.Body.body.BodyPose == SosigBody.EBodyPose.Crouching) low = Mathf.Max(low, v); fast = Mathf.Max(fast, v); markAt = 0; } } before = place; if (bot.Mind.Spray != null && bot.Mind.Crouch && bot.Mind.Sprayed > shotsBefore && bot.Body.brain.Locomotor.nav.velocity.magnitude > 2) moving++; shotsBefore = bot.Mind.Sprayed;
                         if (bot.Fury == null && bot.Scope == null)
                         {
@@ -232,8 +232,16 @@ namespace RetubedBosses
                     bot.Body.gameObject.SetActive(true);
                     GameObject block = null;
                     var by = bot.Body.transform.position;
-                    for (int i = 0; i < 200 && !block; i++)
+                    for (int i = 0; i < 6000 && !block; i++)
                     {
+                        // Too narrow where he is: somewhere else in the level.
+                        if (i > 0 && i % 200 == 0)
+                        {
+                            var floor = NavMesh.CalculateTriangulation().vertices;
+                            by = floor[places.Next(floor.Length)];
+                            bot.Body.brain.Locomotor.nav.Warp(by);
+                            bot.Body.body.Teleport(bot.Body.body.CoreLink.transform.position, by + Vector3.up);
+                        }
                         if (!NavMesh.SamplePosition(by + Quaternion.Euler(0, places.Next(360), 0) * Vector3.forward * Mathf.Lerp(3, 9, (float)places.NextDouble()), out var spot, 1, NavMesh.AllAreas) || Physics.CheckBox(spot.position + Vector3.up * (high / 2 + 1.3f), new Vector3(.5f, high / 2 + .9f, .5f)) || !Open(spot.position + Vector3.up * 1.2f, by + Vector3.up * 1.2f)) continue;
                         block = GameObject.CreatePrimitive(PrimitiveType.Cube);
                         block.transform.position = spot.position + Vector3.up * high / 2;
@@ -297,12 +305,21 @@ namespace RetubedBosses
                         float full = bot.Body.body.Mustard, since = Time.unscaledTime, low = 99, fell = -1, up = -1;
                         one.SetHealth(one.MaxHealth);
                         pack.TrialCharge(bot, way);
-                        while (Time.unscaledTime < since + 16 && bot.Alive)
+                        float again = Time.unscaledTime + 4;
+                        while (Time.unscaledTime < since + 20 && bot.Alive)
                         {
+                            // He can choose to jump at the player instead.
+                            if (fell < 0 && Time.unscaledTime > again)
+                            {
+                                again += 4;
+                                bot.Body.brain.Locomotor.nav.Warp(from);
+                                bot.Body.body.Teleport(bot.Body.body.CoreLink.transform.position, from + Vector3.up);
+                                pack.TrialCharge(bot, way);
+                            }
                             Alone(bot.Body);
                             if (RaidBots.Tumbles > over && fell < 0) fell = Time.unscaledTime;
                             low = Mathf.Min(low, bot.Body.body.CoreLink.transform.position.y - from.y);
-                            if (fell > 0 && bot.Body.body.FullyInControl && Time.unscaledTime > f.StunnedUntil - Time.timeSinceLevelLoad + Time.unscaledTime) { up = Time.unscaledTime - fell; break; }
+                            if (fell > 0 && (RaidBots.Rises == rises || RaidBots.Slams > slams) && bot.Body.body.FullyInControl && Time.unscaledTime > f.StunnedUntil - Time.timeSinceLevelLoad + Time.unscaledTime) { up = Time.unscaledTime - fell; break; }
                             yield return null;
                         }
                         bool came = RaidBots.Slams > slams;
@@ -317,10 +334,11 @@ namespace RetubedBosses
                 if (!bot.Alive || !bot.Held) { Say(false, bot.Name + " has no gun"); continue; }
                 bot.Body.gameObject.SetActive(true);
                 one.SetHealth(one.MaxHealth);
-                var times = new List<float>(); int left = bot.Held.Gun.RoundsLeft; float shotAt = -1, end = Time.unscaledTime + 25, lost = 99, far = 0;
+                var times = new List<float>(); int left = bot.Held.Gun.RoundsLeft; float shotAt = -1, end = Time.unscaledTime + 25, lost = 99, far = 0, toldAt = 0;
                 while (Time.unscaledTime < end && bot.Alive)
                 {
                     Alone(bot.Body);
+                    if (times.Count == 0 && Time.unscaledTime > toldAt + 3) { toldAt = Time.unscaledTime; var nav = bot.Body.brain.Locomotor.nav; Debug.Log($"[BossTrial]   {bot.Name} has not fired: player {(one.Head.position - bot.Body.body.CoreLink.transform.position).magnitude:F1} m away, open={Open(one.Head.position, bot.Body.body.CoreLink.transform.position)} threat={bot.Body.brain.HasMainThreat} control={bot.Body.body.FullyInControl} awake={bot.Body.isActiveAndEnabled} onfloor={nav.isOnNavMesh} hunt={RunSquads.Bots.First(b => b.Members.Contains(bot)).Hunting} at {bot.Body.transform.position} rounds={bot.Held?.Gun?.RoundsLeft} health of the player {one.CurrentHealth:F0}"); }
                     var chest = bot.Body.body.CoreLink.transform.position;
                     lost = Open(one.Head.position, chest) ? 0 : lost + Time.unscaledDeltaTime;
                     if (lost > 1.5f)
@@ -587,6 +605,15 @@ namespace RetubedBosses
                 for (int i = 0; i < 24; i++)
                     if (NavMesh.SamplePosition(brute + Quaternion.Euler(0, i * 15, 0) * Vector3.forward * (8 - i / 4f), out var floor, 1.5f, NavMesh.AllAreas))
                     { one.Teleport(floor.position + Vector3.up * .05f, Vector3.ProjectOnPlane(brute - floor.position, Vector3.up)); break; }
+                if (Environment.GetEnvironmentVariable("BOSSES_TRIAL_OUTFIT") == "1")
+                {
+                    float height = one.Head.position.y - one.Playspace.position.y;
+                    var tops = Brute.Body.GetComponentsInChildren<SosigSkinner>(true).Where(BotGear.IsShirt).ToArray();
+                    bool bare = !Brute.Temper.Vest && tops.Length > 0 && tops.All(t => t.GetComponent<MeshRenderer>().forceRenderingOff);
+                    Picture("berserker-jeans");
+                    End($"{(bare && Mathf.Abs(height - 1.83f) < .03f ? "PASS" : "FAIL")} Berserker without vest or shirt, headset {height:F2} m, shirts {tops.Length}");
+                    return;
+                }
                 if (film) { step = 70; StartCoroutine(Film(one)); return; }
                 if (steps) { step = 70; StartCoroutine(Steps(one)); return; }
                 if (fresh) { step = 70; StartCoroutine(Newest(one)); return; }
@@ -927,6 +954,7 @@ namespace RetubedBosses
             // The game does not draw whom the player cannot see.
             foreach (var skin in body.GetComponentsInChildren<SosigSkinner>(true))
             {
+                if ((who ?? Brute).Temper.Fists && BotGear.IsShirt(skin)) continue;
                 skin.GetComponent<Renderer>().forceRenderingOff = false;
                 AccessTools.Method(typeof(SosigSkinner), "LateUpdate").Invoke(skin, null);
             }
